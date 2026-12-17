@@ -6,10 +6,16 @@ All notable changes to Spacedock. The format follows
 
 ## [Unreleased]
 
+<!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
+
+## [0.13.2] - 2026-12-17
+
 ### Fixed
 
-- Clicking an app in the dock raises its window above other floating windows
-  on the workspace instead of only focusing it.
+- Clicking an app in the dock or selecting a window preview now brings
+  the chosen floating window to the front, even when switching workspaces.
+  Thanks to [@nimph977](https://github.com/nimph977) for tracking down the
+  focus issue and fixing it in [#1](https://github.com/priard/spacedock/pull/1).
 
 ## [0.13.1] - 2026-12-17
 
