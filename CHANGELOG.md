@@ -8,6 +8,64 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.14.0] - 2026-12-20
+
+Organise T3 Code threads by project with direct deep links, refine context
+menus, borders, dividers and the Trash badge, and reduce startup, folder
+listing and agent scan overhead. Existing settings carry over.
+
+### Added
+
+- A [presentation kit](tools/presentation/README.md) for recording demo GIFs,
+  making covers and comparing dock layouts on a private display.
+
+### Changed
+
+- Context menus now cap their width and elide long window or thread titles
+  cleanly instead of stretching across the screen, draw a hairline divider
+  between sections (windows, threads/agents and dock actions) and keep the
+  checkmark/status gutter scoped to sections that use it.
+- T3 Code threads in the dock's context menu now group by project into
+  collapsible trees with project favicons, emojis or T3-matching monogram
+  badges, a thread count, a collapsed status badge and subtle project tags on
+  single-thread projects; clicking a thread opens it directly via
+  `t3code://threads/...` in addition to focusing the T3 Code window.
+- The dock border and section dividers now share an adaptive tonal colour
+  derived from the dock's active background and wallpaper tone, deepening
+  light surfaces in their own hue and lifting dark or black surfaces gently
+  toward white.
+- Refined the Trash item-count badge: it now follows the dock's own rounded
+  corners setting (a pill/circle whenever dock rounding is enabled, even on a
+  square theme), uses a softer theme-tinted surface with an opaque accent
+  border and WCAG-fitted text, and displays smaller, regular-weight digits.
+
+### Performance
+
+- Moved the context menu to its own lazily loaded `ContextMenu.qml` and
+  deferred its per-row agent badges, project badges and toggle chevrons so
+  opening folders, previews or drags allocates no menu objects and open menus
+  build far fewer QML items.
+- Waited for `spacedock.json` to load before starting the icon set renderer,
+  filesystem watcher and blur rule so custom settings do not trigger duplicate
+  startup work, and skipped hidden fallback glyphs, collapsed section row
+  models, redundant hairline/font-metric evaluations and repeated luminance
+  calculations in WCAG contrast searches.
+- Cut helper startup and sorting cost in `scripts/list-folder.py`,
+  `scripts/agents.py` and `scripts/state.py` by using C builtin modules
+  (`_locale`, `_signal`, `posix`), applying the two-stage natural sort to tied
+  kind groups, encoding listing items once, quoting SQLite URIs without
+  importing `urllib.parse` and checking favicon candidates with `lstat` before
+  resolving paths.
+
+### Fixed
+
+- Snapped section dividers to whole device pixels so fractional display scales
+  no longer render neighbouring 1 px dividers at uneven 1 px and 2 px widths.
+- Kept rounded dock corners anti-aliased when blur and shadow are enabled,
+  raised `ignore_alpha` closer to the card's own opacity to stop half-covered
+  corner pixels from catching a dark blur rim, and stopped overwriting existing
+  user or theme Hyprland blur settings with Omarchy's glass defaults.
+
 ## [0.13.2] - 2026-12-17
 
 ### Fixed
