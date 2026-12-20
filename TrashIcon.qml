@@ -129,22 +129,28 @@ Item {
   }
 
   Rectangle {
+    id: countBadge
+    objectName: "trashCountBadge"
+    readonly property int inset: Math.max(1, Math.round(icon.dockWindow.iconSize * 0.03))
     visible: icon.dock.config.trashCount && icon.trash.count > 0
     anchors.right: parent.right
     anchors.top: parent.top
-    height: Math.max(14, Math.round(icon.dockWindow.iconSize * 0.43))
-    width: Math.max(height, badge.implicitWidth + Style.spacing.md)
-    radius: Style.cornerRadius > 0 ? height / 2 : 0
-    color: icon.dock.iconPalette.background
-    border.color: icon.dock.iconPalette.accent
+    anchors.topMargin: inset
+    anchors.rightMargin: inset
+    height: Math.max(13, Math.round(icon.dockWindow.iconSize * 0.38))
+    width: Math.max(height, badge.implicitWidth + Math.max(Style.spacing.md, Math.round(height * 0.55)))
+    radius: icon.dock.radius > 0 ? height / 2 : 0
+    antialiasing: radius > 0
+    color: icon.dock.iconPalette.badgeFill || icon.dock.iconPalette.background
+    border.width: 1
+    border.color: icon.dock.iconPalette.badgeBorder || icon.dock.iconPalette.accent
     Text {
       id: badge
       anchors.centerIn: parent
       textFormat: Text.PlainText
       text: icon.trash.count > 99 ? "99+" : Commons.I18n.formatNumber(icon.trash.count)
-      font.pixelSize: Math.round(parent.height * 0.7)
-      font.bold: true
-      color: icon.dock.iconPalette.accent
+      font.pixelSize: Math.max(8, Math.round(parent.height * 0.64))
+      color: icon.dock.iconPalette.badgeText || icon.dock.iconPalette.accent
     }
   }
 

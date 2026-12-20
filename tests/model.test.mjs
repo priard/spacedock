@@ -479,6 +479,70 @@ test("agent actions stay with their handle, owner PID, app, workspace and row", 
   assert.equal(M.liveAgentWindow(thread, app, 1, [app], info({ ...thread, id: "other" })), null)
 })
 
+test("t3ThreadUrl builds bounded deep links and rejects unsafe ids", () => {
+  assert.equal(M.t3ThreadUrl("8b92cbdd-b3d0-4ac6-9317-f3b7e2c3cbc5", "bbab9f48-143f-42dc-8059-5e8357792b85"),
+    "t3code://threads/8b92cbdd-b3d0-4ac6-9317-f3b7e2c3cbc5/bbab9f48-143f-42dc-8059-5e8357792b85")
+  assert.equal(M.t3ThreadUrl("env1", "mcp:launch:abc"), "t3code://threads/env1/mcp%3Alaunch%3Aabc")
+  assert.equal(M.t3ThreadUrl("env1", 42), "t3code://threads/env1/42")
+  for (const [env, id] of [
+    ["", "th"], [null, "th"], ["-bad", "th"], ["../etc", "th"], ["a/b", "th"], ["a\nb", "th"], ["a".repeat(129), "th"],
+    ["env1", ""], ["env1", null], ["env1", "."], ["env1", ".."], ["env1", "a\nb"], ["env1", "a\0b"], ["env1", "x".repeat(257)]
+  ]) {
+    assert.equal(M.t3ThreadUrl(env, id), "")
+  }
+})
+
+test("groupThreadRows groups multi-thread projects in priority order and leaves singletons flat", () => {
+  const rows = [
+    { id: "1", text: "One", state: "working", project: "spacedock", projectId: "p1" },
+    { id: "2", text: "Loose", state: "", project: "", projectId: "" },
+    { id: "3", text: "Two", state: "waiting", project: "spacedock", projectId: "p1" },
+    { id: "4", text: "Solo", state: "", project: "omazen", projectId: "p2" },
+    { id: "5", text: "Proto A", state: "", project: "constructor", projectId: "constructor" },
+    { id: "6", text: "Proto B", state: "done", project: "constructor", projectId: "constructor" },
+    { id: "7", text: "Same Name", state: "", project: "spacedock", projectId: "p3" }
+  ]
+  const out = M.groupThreadRows(rows)
+  assert.equal(out.length, 5)
+  assert.equal(out[0].kind, "group")
+  assert.equal(out[0].title, "spacedock")
+  assert.equal(out[0].count, 2)
+  assert.equal(out[0].state, "waiting")
+  assert.equal(out[0].icon.kind, "monogram")
+  assert.deepEqual(out[0].rows.map(r => r.id), ["1", "3"])
+  assert.deepEqual(out[1], { kind: "row", row: rows[1], note: "", icon: null })
+  assert.deepEqual(out[2], { kind: "row", row: rows[3], note: "omazen",
+    icon: { kind: "monogram", text: "ON", color: M.t3ProjectColorName("omazen") } })
+  assert.equal(out[3].kind, "group")
+  assert.equal(out[3].id, "constructor")
+  assert.equal(out[3].state, "done")
+  assert.deepEqual(out[4], { kind: "row", row: rows[6], note: "spacedock",
+    icon: { kind: "monogram", text: "SK", color: M.t3ProjectColorName("spacedock") } })
+})
+
+test("t3 project monograms, colors and icon normalization match T3 Code", () => {
+  assert.equal(M.t3ProjectMonogram("priard.spacedock"), "PS")
+  assert.equal(M.t3ProjectMonogram("priard.before-sunset"), "PS")
+  assert.equal(M.t3ProjectMonogram("priselp"), "PP")
+  assert.equal(M.t3ProjectMonogram("unlost"), "UT")
+  assert.equal(M.t3ProjectMonogram("t3code"), "T3")
+  assert.equal(M.t3ProjectMonogram("日本語"), "日")
+  assert.equal(M.t3ProjectMonogram("..."), "PR")
+  assert.equal(M.t3ProjectColorName("priard.spacedock"), "cyan")
+  assert.equal(M.t3ProjectColorName("priselp"), "lime")
+  assert.equal(M.t3ProjectColorName("unlost"), "blue")
+  assert.equal(M.t3ProjectColorName("priard.before-sunset"), "green")
+  assert.equal(M.t3ProjectColorHex("cyan", "#0e1726"), "#22d3ee")
+  assert.equal(M.t3ProjectColorHex("cyan", "#f8f5ec"), "#0891b2")
+  assert.deepEqual(M.t3ProjectIcon("Spacedock Light", { kind: "emoji", emoji: "🪐" }), { kind: "emoji", emoji: "🪐" })
+  assert.deepEqual(M.t3ProjectIcon("Web", { kind: "file", path: "/tmp/a b/favicon.png" }),
+    { kind: "file", url: "file:///tmp/a%20b/favicon.png", text: "WB", color: M.t3ProjectColorName("Web") })
+  assert.deepEqual(M.t3ProjectIcon("Web", { kind: "file", path: "relative/favicon.png" }),
+    { kind: "monogram", text: "WB", color: M.t3ProjectColorName("Web") })
+  assert.deepEqual(M.t3ProjectIcon("Web", { kind: "monogram", color: "emerald" }),
+    { kind: "monogram", text: "WB", color: "emerald" })
+})
+
 test("normalizeConfig clamps appearance, motion, corners and tailnet fold choices", () => {
   const d = M.normalizeConfig({})
   assert.equal(d.background, "theme")
@@ -535,9 +599,18 @@ test("normalizeConfig clamps appearance, motion, corners and tailnet fold choice
   assert.equal(M.dockRadius(M.normalizeConfig({ corners: "rounded", radius: 20 }), 0), 20)
   assert.equal(M.dockRadius(M.normalizeConfig({ corners: "square", radius: 20 }), 10), 0)
   assert.equal(M.blurIgnoreAlpha(0), 0.05)
-  assert.equal(M.blurIgnoreAlpha(0.08), 0.05)
-  assert.equal(M.blurIgnoreAlpha(0.36), 0.18)
-  assert.equal(M.blurIgnoreAlpha(1), 0.45)
+  assert.equal(M.blurIgnoreAlpha(0.05), 0.03)
+  assert.equal(M.blurIgnoreAlpha(0.08), 0.06)
+  assert.equal(M.blurIgnoreAlpha(0.36), 0.32)
+  assert.equal(M.blurIgnoreAlpha(0.5), 0.44)
+  assert.equal(M.blurIgnoreAlpha(1), 0.65)
+  for (const a of [0.02, 0.05, 0.1, 0.2, 0.36, 0.5, 0.75, 1]) {
+    const cutoff = M.blurIgnoreAlpha(a)
+    const quantized = Math.round(a * 255) / 255
+    const innerShadow = Math.min(0.14, a * 0.3)
+    assert.ok(quantized > cutoff, `interior alpha ${a} > ${cutoff}`)
+    assert.ok(innerShadow < cutoff, `shadow ${innerShadow} < ${cutoff}`)
+  }
 })
 
 test("coversBottom sees only windows that reach the strip", () => {
@@ -693,6 +766,63 @@ test("readable keeps a colour that reads and nudges one that does not", () => {
   assert.deepEqual(M.over({ r: 1, g: 0, b: 0 }, black), { r: 1, g: 0, b: 0 })
 })
 
+test("dockBorder adapts its tone to light, dark, opaque and bare docks", () => {
+  const warmWall = M.parseCss("#f7dec0"), darkWall = M.parseCss("#11111b")
+  const cream = { ...M.parseCss("#fffaf0"), a: 0.36 }
+  const warmBorder = M.dockBorder(cream, warmWall)
+  const warmSeen = M.over(warmBorder, warmWall)
+  const warmSurface = M.over(cream, warmWall)
+  assert.ok(warmSeen.r > warmSeen.b, "keeps the warm cream hue instead of turning grey")
+  assert.ok(M.contrast(warmSeen, warmSurface) >= 1.35 && M.contrast(warmSeen, warmSurface) < 1.7)
+  assert.ok(M.contrast(warmSeen, warmWall) >= 1.25)
+  assert.ok(warmBorder.a > cream.a && warmBorder.a < 0.65)
+
+  // An opaque dock gets an opaque border so the desktop never bleeds through.
+  const opaqueWarm = M.dockBorder({ ...M.parseCss("#fffaf0"), a: 1 }, warmWall)
+  assert.equal(opaqueWarm.a, 1)
+  assert.ok(M.contrast(opaqueWarm, warmWall) >= 1.25)
+
+  // Dark and black docks lift toward white so the border stays visible.
+  const darkFill = { ...M.parseCss("#1e1e2e"), a: 0.45 }
+  const darkBorder = M.dockBorder(darkFill, darkWall)
+  const darkSeen = M.over(darkBorder, darkWall)
+  const darkSurface = M.over(darkFill, darkWall)
+  assert.ok(darkSeen.r > darkSurface.r && darkSeen.b > darkSeen.r)
+  assert.ok(M.contrast(darkSeen, darkSurface) >= 1.4 && M.contrast(darkSeen, darkWall) >= 1.25)
+
+  const blackOpaque = M.dockBorder({ r: 0, g: 0, b: 0, a: 1 }, darkWall)
+  assert.equal(blackOpaque.a, 1)
+  assert.ok(blackOpaque.r > 0.12 && blackOpaque.r < 0.3)
+
+  // A bare dock frames directly against the wallpaper.
+  const bareLight = M.dockBorder({ r: 0, g: 0, b: 0, a: 0 }, warmWall)
+  assert.ok(bareLight.a > 0.1 && bareLight.a < 0.4)
+  assert.ok(M.contrast(M.over(bareLight, warmWall), warmWall) >= 1.5)
+
+  // Section dividers share the same tonal hue as the border at a gentler contrast.
+  const warmDiv = M.dockDivider(warmSurface)
+  const warmDivSeen = M.over(warmDiv, warmSurface)
+  assert.ok(warmDivSeen.r > warmDivSeen.b)
+  assert.ok(M.contrast(warmDivSeen, warmSurface) >= 1.25 && M.contrast(warmDivSeen, warmSurface) < 1.4)
+  const darkDiv = M.dockDivider(darkSurface)
+  const darkDivSeen = M.over(darkDiv, darkSurface)
+  assert.ok(darkDivSeen.r > darkSurface.r)
+  assert.ok(M.contrast(darkDivSeen, darkSurface) >= 1.32 && M.contrast(darkDivSeen, darkSurface) < 1.5)
+})
+
+test("hairline snaps 1 px dividers to identical device-pixel widths at fractional scales", () => {
+  for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.5]) {
+    const expectedPhys = Math.max(1, Math.round(scale))
+    for (let x = 100; x < 112; x++) {
+      const h = M.hairline(x, scale)
+      const physStart = (x + h.offset) * scale
+      const physWidth = h.width * scale
+      assert.ok(Math.abs(physStart - Math.round(physStart)) < 1e-6, `start ${physStart} at x=${x} s=${scale}`)
+      assert.ok(Math.abs(physWidth - expectedPhys) < 1e-6, `width ${physWidth} at x=${x} s=${scale}`)
+    }
+  }
+})
+
 test("fitPalette lifts the paper off its surface and the colours off the paper", () => {
   const surface = M.parseCss("#312b20")
   const pal = { background: "#312b20", lighter: "#494335", dark: "#251d0e", accent: "rgb(73,67,53)", muted: "#948d73",
@@ -746,6 +876,36 @@ test("folder and Trash faces share Omarchy's icon roles across wallpapers", () =
     assert.equal(custom.accent, "#232342")
     assert.ok(M.contrast(M.parseCss(custom.accent), M.parseCss(custom.background)) >= 4.45)
   }
+})
+
+test("dockIconPalette derives a warm, legible trash badge palette on light and dark themes", () => {
+  const light = M.dockIconPalette(
+    { background: "#fffaf0", foreground: "#142c41", dark: "#f6efdf", muted: "#4f6175", accent: "#9b3200" },
+    { icon_main: "#9b3200", icon_contrast: "#142c41", icon_paper: "#fffaf0", icon_shadow: "#a7aba8" },
+    M.parseCss("#f5dec0")
+  )
+  // Light-theme badge stays warm (tinted from theme background, not from the
+  // cool cutout contrast ink) and keeps WCAG AA text contrast.
+  const lightFill = M.parseCss(light.badgeFill)
+  assert.ok(lightFill.r > lightFill.b)
+  assert.notEqual(light.badgeFill, light.background)
+  assert.ok(M.contrast(M.parseCss(light.badgeText), lightFill) >= 4.45)
+  assert.notEqual(light.badgeBorder, light.badgeFill)
+
+  const dark = M.dockIconPalette(
+    { background: "#091a2b", foreground: "#dae5e7", dark: "#061321", muted: "#7698ae", accent: "#ffb471" },
+    { icon_main: "#ffb471", icon_contrast: "#040d19", icon_paper: "#fff3dc", icon_shadow: "#040d19" },
+    M.parseCss("#162d47")
+  )
+  assert.ok(M.contrast(M.parseCss(dark.badgeText), M.parseCss(dark.badgeFill)) >= 4.45)
+
+  // Low-contrast accent still gets nudged to 4.5:1 on the tinted pill.
+  const latte = M.dockIconPalette(
+    { background: "#eff1f5", foreground: "#4c4f69", dark: "#e3e4e8", muted: "#acb0be", accent: "#1e66f5" },
+    {},
+    M.parseCss("#dce0ea")
+  )
+  assert.ok(M.contrast(M.parseCss(latte.badgeText), M.parseCss(latte.badgeFill)) >= 4.45)
 })
 
 test("svgBadge keeps extension text readable even on a darkened badge", () => {
@@ -873,4 +1033,10 @@ test("desktop ids are data even when they match JavaScript property names", () =
   const windows = keys.map(k => win(k, 1))
   assert.deepEqual(M.shelfItems(pins, windows, 1).map(item => item.windows[0].key), keys)
   assert.deepEqual(M.buildSections(pins, windows, 1)[0].items.map(item => item.key), keys)
+})
+
+test("pinnedCount counts pinned items without altering order or throwing on empty input", () => {
+  assert.equal(M.pinnedCount(null), 0)
+  assert.equal(M.pinnedCount([]), 0)
+  assert.equal(M.pinnedCount([{ pinned: true }, { pinned: false }, { pinned: true }]), 2)
 })

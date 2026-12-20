@@ -83,6 +83,11 @@ PanelWindow {
   property bool poofRunning: false
   property var poofRequest: null
   readonly property real bodyX: body.x
+  readonly property real sectionsX: body.x + strip.x + sectionsRow.x
+  readonly property real pixelScale: {
+    var dpr = typeof window.devicePixelRatio === "number" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 0
+    return dpr || (monitor && monitor.scale > 0 ? monitor.scale : 1)
+  }
   readonly property real dockTopFromBottom: window.height - body.y
 
   // Load DockOverlay on demand and destroy it after 2 s idle so zero popup
@@ -446,6 +451,16 @@ PanelWindow {
   // Measure labels independently of the size being solved for. Bold is the
   // wider case, so focusing a workspace never costs its neighbours a pixel.
   FontMetrics { id: digits; font.pixelSize: 100; font.bold: true }
+  readonly property var _digitCache: ({})
+  function digitWidth(slot) {
+    var k = digits.font.family + ":" + slot
+    var w = _digitCache[k]
+    if (w === undefined) {
+      w = digits.advanceWidth(String(slot)) / 100
+      _digitCache[k] = w
+    }
+    return w
+  }
   readonly property var fitInput: {
     var c = dock.config, opened = window.openItems
     function group(key, count, fold) {
@@ -462,10 +477,10 @@ PanelWindow {
       sections: window.sections.map(function(s) {
         var key = String(s.id), n = s.items.length
         var g = group(key, n, c.collapse && !s.active && (n > 1 || c.collapseSingle))
-        g.digits = digits.advanceWidth(String(Model.spaceSlot(s.id))) / 100
+        g.digits = window.digitWidth(Model.spaceSlot(s.id))
         g.active = s.active
         g.running = s.running
-        g.pins = s.items.filter(function(i) { return i.pinned }).length
+        g.pins = Model.pinnedCount(s.items)
         return g
       }),
       shelf: group("shelf", shelf, c.shelfCollapse && shelf > 1),
@@ -870,14 +885,35 @@ PanelWindow {
       out.push({ header: "" })
     }
     // herdr's agents in a terminal, or T3 Code's latest threads: each opens
-    // where it runs.
+    // where it runs. T3 threads sharing a project group into collapsible trees.
     var rows = d.agentSummary(item.windows).rows
     if (rows.length) {
-      out.push({ header: d.t(rows[0].pane !== undefined ? "menu.agents" : "menu.threads") })
-      rows.forEach(function(r) {
-        var owner = item.windows.find(function(w) { return w.address === r.address })
-        out.push({ text: r.text, state: r.state, run: function() { d.openAgentRow(r, owner, ws) } })
-      })
+      var isHerdr = rows[0].pane !== undefined
+      out.push({ header: d.t(isHerdr ? "menu.agents" : "menu.threads") })
+      if (isHerdr) {
+        rows.forEach(function(r) {
+          var owner = item.windows.find(function(w) { return w.address === r.address })
+          out.push({ text: r.text, state: r.state, run: function() { d.openAgentRow(r, owner, ws) } })
+        })
+      } else {
+        Model.groupThreadRows(rows).forEach(function(entry) {
+          if (entry.kind === "group") {
+            out.push({ text: entry.title, groupId: entry.id, projectIcon: entry.icon,
+              count: Commons.I18n.formatNumber(entry.count), state: entry.state, toggle: true })
+            entry.rows.forEach(function(r, idx) {
+              var owner = item.windows.find(function(w) { return w.address === r.address })
+              out.push({ text: r.text, state: r.state, parentGroup: entry.id,
+                tree: idx === entry.rows.length - 1 ? "last" : "mid",
+                run: function() { d.openAgentRow(r, owner, ws) } })
+            })
+          } else {
+            var r = entry.row
+            var owner = item.windows.find(function(w) { return w.address === r.address })
+            out.push({ text: r.text, state: r.state, note: entry.note, projectIcon: entry.icon,
+              run: function() { d.openAgentRow(r, owner, ws) } })
+          }
+        })
+      }
       out.push({ header: "" })
     }
     if (Model.isSpaceId(ws) && pinned !== String(ws))
@@ -1127,13 +1163,12 @@ PanelWindow {
     radius: dock.radius
     color: window.dock.fill
     border.width: dock.config.border ? Math.max(1, Style.normalBorderWidth) : 0
-    border.color: window.bare ? Util.alpha(dock.ink.text, 0.6) : Style.normalBorderColor
-    // On low-contrast glass, a partly filled pixel mixed with the shadow
-    // can trigger full blur, leaving a dark outline. Let the shadow smooth
-    // that edge. Keep Qt's smoothing on distinct fills and borders.
-    antialiasing: radius > 0 && (!dockShadow.active || !window.dock.blurWanted
-      || border.width > 0 || color.a > 0.5
-      || Model.contrast(window.dock.backdrop, window.dock.wallpaperTone) > 1.3)
+    border.color: {
+      if (dock.borderColor !== undefined) return dock.borderColor
+      var b = Model.dockBorder(body.color, dock.wallpaperTone !== undefined ? dock.wallpaperTone : body.color)
+      return Qt.rgba(b.r, b.g, b.b, b.a)
+    }
+    antialiasing: radius > 0
     opacity: window.obscured ? 0 : 1
     visible: !window.obscured && (window.shown || y < window.height)
 
@@ -1275,7 +1310,7 @@ PanelWindow {
           scale: menuMouse.containsMouse ? 1.15 : 1
           Behavior on scale { NumberAnimation { duration: window.dock.duration(120); easing.type: Easing.OutCubic } }
           Repeater {
-            model: 9
+            model: appsButton.art === "" ? 9 : 0
             delegate: Rectangle {
               width: glyph.square
               height: glyph.square
@@ -1551,12 +1586,23 @@ PanelWindow {
     }
   }
 
-  component Divider: Rectangle {
+  readonly property var _unitLine: ({ offset: 0, width: 1 })
+  component Divider: Item {
+    id: div
     width: 1
     height: Math.round(window.slotSize * 0.6)
     y: Math.round((window.slotSize - height) / 2)
-    color: window.dock.ink.text
-    opacity: 0.18
+    Rectangle {
+      readonly property var line: div.visible ? Model.hairline(body.x + strip.x + div.x, window.pixelScale) : window._unitLine
+      x: line.offset
+      width: line.width
+      height: parent.height
+      color: {
+        if (window.dock.dividerColor !== undefined) return window.dock.dividerColor
+        var d = Model.dockDivider(window.dock.backdrop !== undefined ? window.dock.backdrop : body.color)
+        return Qt.rgba(d.r, d.g, d.b, d.a)
+      }
+    }
   }
 
   // ---- overlays -----------------------------------------------------------

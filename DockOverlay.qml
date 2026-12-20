@@ -2,9 +2,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
-import qs.Commons
-import qs.Commons as Commons
-import "Model.js" as Model
 
 // Lazy overlay window above the dock for popups, workspace previews, context
 // menus, drag ghosts and poof smoke. Created on demand and destroyed once idle
@@ -236,232 +233,23 @@ PanelWindow {
 
   Loader {
     id: menuLoader
-    active: dockWindow.menuOpen && !dockWindow.overflowOpen
+    readonly property bool wanted: dockWindow.menuOpen && !dockWindow.overflowOpen
+    z: 8
+    function load() {
+      setSource(Qt.resolvedUrl("ContextMenu.qml"), {
+        overlay: overlay,
+        dockWindow: overlay.dockWindow
+      })
+    }
     // A Loader is a focus scope. Its focused child still handles the
     // folder's keys when a temporary context menu gives the scope back.
-    onActiveChanged: if (!active && folderLoader.item && folderLoader.item.visible) folderLoader.forceActiveFocus()
-    z: 8
-    sourceComponent: Component {
-      Rectangle {
-        id: menu
-        objectName: "spacedockMenu"
-        property int currentIndex: -1
-        property var windowGroup: null
-        function resetSelection() {
-          const entries = overlay.dockWindow.menuEntries
-          // checkMenuWindows updates each original row by toplevel. Only
-          // a different menu needs a fresh selection and scroll position.
-          if (windowGroup && windowGroup === entries[0]) return
-          windowGroup = entries[0]?.choices ? entries[0] : null
-          function safe(e) { return e.header === undefined && !e.destructive }
-          var index = entries.findIndex(e => safe(e) && e.defaultAction === true)
-          // A submenu starts with Back. Never preselect a destructive action.
-          currentIndex = index >= 0 ? index : entries.findIndex(safe)
-          menuView.cancelFlick()
-          menuView.contentY = 0
-          Qt.callLater(ensureVisible)
-        }
-        function ensureVisible() {
-          var row = menuRows.itemAt(currentIndex)
-          if (!row) return
-          menuColumn.forceLayout()
-          var above = menuRows.itemAt(currentIndex - 1)
-          const entries = overlay.dockWindow.menuEntries
-          const top = above && entries[currentIndex - 1]?.header !== undefined
-            && row.height + above.height <= menuView.height ? above.y : row.y
-          if (top < menuView.contentY) menuView.contentY = top
-          else if (row.y + row.height > menuView.contentY + menuView.height)
-            menuView.contentY = row.y + row.height - menuView.height
-        }
-        function moveSelection(step) {
-          const entries = overlay.dockWindow.menuEntries
-          var index = currentIndex < 0 && step < 0 ? entries.length : currentIndex
-          for (let n = 0; n < entries.length; n++) {
-            index = (index + step + entries.length) % entries.length
-            if (entries[index].header === undefined) { currentIndex = index; break }
-          }
-        }
-        function activate(index, clickY) {
-          const window = overlay.dockWindow
-          const entries = window.menuEntries
-          var entry = entries[index]
-          if (!entry || entry.header !== undefined) return
-          if (entry.submenu) window.menuEntries = window.submenuEntries(entries, index)
-          else if (entry.back) {
-            window.menuEntries = entry.back
-            currentIndex = entry.backIndex
-          } else {
-            menuColumn.forceLayout()
-            const row = menuRows.itemAt(index)
-            if (!row) return
-            const top = row.y - menuView.contentY
-            if (top < 0 || top + row.height > menuView.height) {
-              // Return may arrive before the selection has scrolled into view.
-              // Reveal it first and require another press, as in ».
-              if (clickY === undefined && index === currentIndex) {
-                menuView.cancelFlick()
-                ensureVisible()
-                return
-              }
-              // Only an ordinary pointer action can use a clipped row.
-              const hit = clickY >= 0 && clickY < row.height
-                && top + clickY >= 0 && top + clickY < menuView.height
-              if (entry.destructive || !hit) {
-                window.closeMenu()
-                return
-              }
-            }
-            const action = entry.run
-            window.closeMenu()
-            action()
-          }
-        }
-        function back() {
-          const first = overlay.dockWindow.menuEntries[0]
-          if (first && first.back) activate(0)
-          else overlay.dockWindow.closeMenu()
-        }
-        Component.onCompleted: { resetSelection(); forceActiveFocus() }
-        onCurrentIndexChanged: Qt.callLater(ensureVisible)
-        Keys.onUpPressed: moveSelection(-1)
-        Keys.onDownPressed: moveSelection(1)
-        Keys.onReturnPressed: activate(currentIndex)
-        Keys.onEnterPressed: activate(currentIndex)
-        Keys.onSpacePressed: activate(currentIndex)
-        Keys.onRightPressed: if (overlay.dockWindow.menuEntries[currentIndex]?.submenu) activate(currentIndex)
-        Keys.onLeftPressed: back()
-        Keys.onEscapePressed: back()
-
-        // The text should stay legible when the strip needs smaller icons.
-        readonly property real unit: Math.max(dockWindow.iconSize, 34 * Style.fontScale)
-        readonly property point at: {
-          var _x = overlay.dockWindow.bodyX
-          var anchor = dockWindow.popupAnchor(dockWindow.menuAnchor)
-          return anchor ? anchor.mapToItem(dockWindow.contentItem, anchor.width / 2, 0) : Qt.point(0, 0)
-        }
-        readonly property bool hasChecks: dockWindow.menuEntries.some(function(e) { return e.checked !== undefined || e.state !== undefined })
-        visible: dockWindow.menuOpen
-        x: Math.max(dockWindow.gap, Math.min(overlay.width - width - dockWindow.gap, Math.round(at.x - width / 2)))
-        y: overlay.dockTopY - height - dockWindow.gap
-        // From the widest text, never from the rows (they take the menu's width).
-        readonly property real widest: {
-          var w = 0
-          for (var i = 0; i < menuColumn.children.length; i++) w = Math.max(w, menuColumn.children[i].textWidth || 0)
-          return w
-        }
-        readonly property real room: Math.min(overlay.height, overlay.screen ? overlay.screen.height : overlay.height)
-          - dockWindow.dockTopFromBottom - dockWindow.gap * 2
-        width: Math.min(Math.max(0, overlay.width - dockWindow.gap * 2),
-          Math.max(Style.spacing.dropdownWidth * 0.75, widest + Style.spacing.rowPaddingX * 2) + Style.spacing.sm * 2)
-        height: Math.min(Math.max(0, room), menuColumn.implicitHeight + Style.spacing.sm * 2)
-        radius: Model.corner(Style.cornerRadius, 8)
-        color: Commons.Color.menu.background
-        border.width: Style.normalBorderWidth
-        border.color: Commons.Color.menu.border
-
-        Flickable {
-          id: menuView
-          anchors.fill: parent
-          anchors.margins: Style.spacing.sm
-          contentWidth: width
-          contentHeight: menuColumn.implicitHeight
-          onHeightChanged: Qt.callLater(menu.ensureVisible)
-          onContentHeightChanged: Qt.callLater(menu.ensureVisible)
-          boundsBehavior: Flickable.StopAtBounds
-          flickableDirection: Flickable.VerticalFlick
-          clip: true
-          Connections {
-            target: overlay.dockWindow
-            function onMenuEntriesChanged() { menu.resetSelection() }
-          }
-
-          Column {
-            id: menuColumn
-            width: menuView.width
-            Repeater {
-              id: menuRows
-              model: dockWindow.menuEntries
-              // A header names the group below it (an empty one is a gap); a
-              // checked entry is the current choice.
-              delegate: Rectangle {
-                required property int index
-                required property var modelData
-                readonly property bool header: modelData.header !== undefined
-                readonly property bool selected: menu.activeFocus && index === menu.currentIndex
-                readonly property bool checks: menu.hasChecks
-                width: menuColumn.width
-                height: header ? (modelData.header ? Math.round(Style.spacing.popupRowHeight * 0.8) : Style.spacing.sm) : Style.spacing.popupRowHeight
-                radius: Model.corner(Style.cornerRadius, 4)
-                color: selected ? Commons.Color.menu.selectedBackground : rowMouse.containsMouse ? Style.hoverFill : "transparent"
-                Text {
-                  anchors.verticalCenter: parent.verticalCenter
-                  x: Style.spacing.rowPaddingX
-                  visible: !parent.header && modelData.checked === true
-                  textFormat: Text.PlainText
-                  text: "✓"
-                  color: parent.selected ? Commons.Color.menu.selectedText : Commons.Color.accent
-                  font.pixelSize: Math.round(menu.unit * 0.36)
-                }
-                AgentBadge {
-                  anchors.verticalCenter: parent.verticalCenter
-                  x: Style.spacing.rowPaddingX
-                  visible: !parent.header && !!modelData.state
-                  state: parent.header ? "" : modelData.state || ""
-                  size: Math.round(menu.unit * 0.34)
-                  motion: dock.animates
-                }
-                readonly property real textWidth: rowLabel.x + rowLabel.implicitWidth - Style.spacing.rowPaddingX
-                  + (modelData.submenu ? arrow.implicitWidth + Style.spacing.lg : 0)
-                Text {
-                  id: rowLabel
-                  anchors.verticalCenter: parent.verticalCenter
-                  x: Style.spacing.rowPaddingX + (parent.checks && !parent.header ? Math.round(menu.unit * 0.55) : 0)
-                  width: Math.max(0, parent.width - x - Style.spacing.rowPaddingX
-                    - (modelData.submenu ? arrow.implicitWidth + Style.spacing.lg : 0))
-                  elide: Text.ElideRight
-                  maximumLineCount: 1
-                  textFormat: Text.PlainText
-                  text: parent.header ? modelData.header : modelData.text
-                  color: parent.header ? Util.alpha(Commons.Color.menu.text, 0.55)
-                    : parent.selected ? Commons.Color.menu.selectedText
-                    : modelData.destructive ? Commons.Color.urgent : Commons.Color.menu.text
-                  font.pixelSize: Math.round(menu.unit * (parent.header ? 0.3 : 0.36))
-                  font.bold: parent.header
-                }
-                // An entry with a submenu opens it in the menu's place.
-                Text {
-                  id: arrow
-                  visible: !!modelData.submenu
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.right: parent.right
-                  anchors.rightMargin: Style.spacing.rowPaddingX
-                  textFormat: Text.PlainText
-                  text: "›"
-                  color: rowLabel.color
-                  font.pixelSize: rowLabel.font.pixelSize
-                }
-                MouseArea {
-                  id: rowMouse
-                  anchors.fill: parent
-                  enabled: !parent.header
-                  hoverEnabled: true
-                  onClicked: function(event) { menu.activate(index, event.y) }
-                }
-              }
-            }
-          }
-        }
-
-        Rectangle {
-          visible: menuView.contentHeight > menuView.height
-          x: menu.width - Style.spacing.sm / 2 - width / 2
-          y: menuView.y + Math.min(menuView.height - height, menuView.height * menuView.visibleArea.yPosition)
-          width: 3
-          height: Math.max(12, menuView.height * menuView.visibleArea.heightRatio)
-          radius: Style.cornerRadius > 0 ? 1.5 : 0
-          color: Util.alpha(Commons.Color.menu.text, 0.3)
-        }
+    onWantedChanged: {
+      if (wanted) load()
+      else {
+        setSource("")
+        if (folderLoader.item && folderLoader.item.visible) folderLoader.forceActiveFocus()
       }
     }
+    Component.onCompleted: if (wanted && !source.toString()) load()
   }
 }

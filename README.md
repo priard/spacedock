@@ -105,6 +105,9 @@ The screenshots show Spacedock with the Fuchsblau theme, Omarchy's Papercraft
 icons and a few local icon overrides. The spaceport illustration was created
 for Spacedock. The windows and files are examples.
 
+Use the [presentation kit](tools/presentation/README.md) to render a demo GIF,
+make a cover or compare dock widths with the same set of apps.
+
 Read about the [workspace model](docs/concept.md) and
 [ideas for future versions](docs/ideas.md).
 
@@ -239,7 +242,8 @@ Read about the [workspace model](docs/concept.md) and
   four edges, making the dock narrower and shorter at the same icon size.
   Omarchy keeps Hyprland's blur off unless one of its glassy toggles is on,
   so with **Blur** on Spacedock turns on the same glass Omarchy's dock and
-  bar use. A session that renders on the CPU stays without blur.
+  bar use whenever blur is currently off, leaving custom user or theme blur
+  settings alone. A session that renders on the CPU stays without blur.
   With **Background → None** or zero opacity, only the active workspace
   has a tinted highlight with local blur where the compositor supports it.
   Choosing **None** turns off the dock border and hides its switch.
@@ -415,9 +419,11 @@ rest):
   or an approval, or failed; a spinning arc while they work, with their
   count past one; a check when one finished and you have not opened it in
   T3 Code yet. Right-click it for recent threads, with decisions that
-  need your attention first. The badge includes threads outside the menu. The
-  threads are read from T3 Code's database, read-only, whenever it changes.
-  A temporary read error keeps the previous result while the dock retries.
+  need your attention first; threads sharing a project group into a
+  collapsible tree with project badges, and selecting one opens it directly
+  in T3 Code. The badge includes threads outside the menu. The threads are
+  read from T3 Code's database, read-only, whenever it changes. A temporary
+  read error keeps the previous result while the dock retries.
 
 "Agent status" and "Agent icons" on the Icons settings page turn either off.
 

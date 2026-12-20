@@ -25,6 +25,17 @@ Item {
   readonly property bool active: !!section && section.active
   readonly property bool standalone: active && dockWindow.bare
   readonly property var ink: standalone ? dock.workspaceInk : dock.ink
+  readonly property color dividerColor: {
+    if (standalone && dock.standaloneDividerColor !== undefined) return dock.standaloneDividerColor
+    if (!standalone && active && dock.activeDividerColor !== undefined) return dock.activeDividerColor
+    if (!standalone && !active && dock.dividerColor !== undefined) return dock.dividerColor
+    var base = dock.backdrop !== undefined ? dock.backdrop : dock.fill
+    var surface = standalone ? Model.over(dock.workspaceFill, base)
+      : active ? Model.over(Style.selectedAccentFill, base)
+      : base
+    var d = Model.dockDivider(surface)
+    return Qt.rgba(d.r, d.g, d.b, d.a)
+  }
   readonly property alias highlight: highlight
   readonly property var plan: dockWindow.fit.rows[key] || ({ count: 0, label: 0, folded: false })
   readonly property int count: Math.min(plan.count, items.length)
@@ -41,7 +52,7 @@ Item {
   }
   readonly property var items: section ? section.items : []
   // Pins come first; a line parts them from apps that only run here.
-  readonly property int pinnedCount: items.filter(function(i) { return i.pinned }).length
+  readonly property int pinnedCount: Model.pinnedCount(items)
   // The strongest agent state on the workspace, shown while it is folded.
   readonly property string agentState: dock.itemsAgentState(sec.items)
   readonly property bool urgent: dock.config.attention !== "off" && dock.itemsUrgent(sec.items)
@@ -75,14 +86,16 @@ Item {
   Behavior on opacity { NumberAnimation { duration: sec.dock.duration(120) } }
 
   readonly property var itemsByKey: {
+    if (!sec.showRow) return ({})
     var map = {}
-    sec.items.forEach(function(i) { map[i.key] = i })
+    for (var i = 0; i < sec.items.length; i++) map[sec.items[i].key] = sec.items[i]
     return map
   }
 
   readonly property var order: {
+    if (!sec.showRow) return ({})
     var map = {}
-    sec.items.forEach(function(i, n) { map[i.key] = n })
+    for (var i = 0; i < sec.items.length; i++) map[sec.items[i].key] = i
     return map
   }
 
@@ -91,8 +104,13 @@ Item {
   property bool rowBuilt: false
   readonly property bool showRow: !sec.collapsed || row.visible
   onShowRowChanged: {
-    if (showRow) Qt.callLater(function() { if (sec.showRow) sec.rowBuilt = true })
-    else rowBuilt = false
+    if (showRow) {
+      syncKeys()
+      Qt.callLater(function() { if (sec.showRow) sec.rowBuilt = true })
+    } else {
+      rowBuilt = false
+      if (Object.keys(leaving).length) leaving = ({})
+    }
   }
   onCollapsedChanged: if (collapsed && Object.keys(leaving).length) syncKeys()
   readonly property bool animateCells: rowBuilt && dockWindow.animateFold && !collapsed && dock.animates
@@ -108,6 +126,7 @@ Item {
     sec.growing = next
   }
   function syncKeys() {
+    if (!sec.showRow) return
     var next = sec.items.map(function(i) { return i.key })
     var keep = {}
     if (sec.animateCells) {
@@ -138,7 +157,7 @@ Item {
 
   KeyedModel { id: keys }
   onItemsChanged: syncKeys()
-  Component.onCompleted: { syncKeys(); rowBuilt = showRow }
+  Component.onCompleted: { rowBuilt = showRow; syncKeys() }
 
   Rectangle {
     anchors.fill: parent
@@ -357,13 +376,21 @@ Item {
           }
           Component.onDestruction: if (sec) sec.mark(cell.key, false)
           DropGap { dockWindow: sec.dockWindow; open: cell.index === sec.gapIndex }
-          Rectangle {
+          Item {
+            id: splitSlot
             visible: cell.split
             width: 1
             height: Math.round(sec.dockWindow.slotSize * 0.45)
             anchors.verticalCenter: parent.verticalCenter
-            color: sec.ink.text
-            opacity: 0.18
+            Rectangle {
+              readonly property var line: cell.split ? Model.hairline(
+                sec.dockWindow.sectionsX + sec.x + content.x + cell.x + splitSlot.x,
+                sec.dockWindow.pixelScale) : sec.dockWindow._unitLine
+              x: line.offset
+              width: line.width
+              height: parent.height
+              color: sec.dividerColor
+            }
           }
           Item { visible: cell.split; width: sec.dockWindow.fit.splitGap; height: 1 }
           AppIcon {

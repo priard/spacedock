@@ -82,7 +82,9 @@ Item {
     function itemsAgentState() { return "" }
     function itemsUrgent() { return false }
     property var urgent: ({})
-    function agentSummary() { return Model.EMPTY_AGENT }
+    property var agentData: Model.EMPTY_AGENT
+    function agentSummary() { return agentData }
+    function openAgentRow(row) { lastAction = "thread:" + row.id }
     function iconFor() { return "" }
     function glyphSource() { return "" }
     function deviceIconSource() { return "" }
@@ -197,7 +199,7 @@ Item {
         compare(w.exclusiveZone, w.dockTopFromBottom)
         compare(shadow.width, body.width)
         compare(shadow.item.radius, body.radius)
-        verify(body.radius > 0 && !body.antialiasing)
+        verify(body.radius > 0 && body.antialiasing)
         compare(w.blurRegion.radius, 0)
         const rings = shadow.item.children.filter(item => item instanceof Rectangle)
         compare(rings.length, 4)
@@ -205,11 +207,41 @@ Item {
           verify(!ring.border.pixelAligned)
           verify(ring.border.color.a < cutoff)
         }
+        // A half-covered rounded-corner pixel over the innermost shadow ring
+        // must still sit below ignore_alpha so blur never spills a dark rim.
+        const midCorner = 0.5 * body.color.a + (1 - 0.5 * body.color.a) * 0.5 * rings[0].border.color.a
+        verify(midCorner < cutoff)
       }
       fake.config = fake.normalize(Object.assign({}, glass, {border:true}))
       verify(body.antialiasing)
+      verify(body.border.width >= 1)
+      // Border color tracks the dock's fill and wallpaper tone.
+      const warmBorder = body.border.color
+      verify(warmBorder.r > warmBorder.b)
+      fake.fill = Qt.rgba(0, 0, 0, 1)
+      verify(body.border.color.a === 1 && body.border.color.r > 0.1)
+      fake.fill = Qt.rgba(0.98, 0.99, 1, fake.config.opacity / 100)
+      // At fractional display scales, every visible divider paints the exact same physical width on integer pixels.
+      w.devicePixelRatio = 1.5
+      const row = child(body, item => item instanceof Row)
+      verify(!!row)
+      let dividers = 0
+      for (const item of row.children) {
+        if (!item.visible || item.width !== 1 || !item.children.length) continue
+        const stroke = item.children[0]
+        const physX = (body.x + row.x + item.x + stroke.x) * 1.5
+        verify(Math.abs(physX - Math.round(physX)) < 0.001)
+        verify(Math.abs(stroke.width * 1.5 - 2) < 0.001)
+        verify(stroke.color.r > stroke.color.b)
+        dividers++
+      }
+      verify(dividers >= 2)
+      w.devicePixelRatio = 1
       fake.config = fake.normalize(Object.assign({}, glass, {blur:false}))
       verify(body.antialiasing)
+      fake.radius = 0
+      verify(!body.antialiasing)
+      fake.radius = 8
       fake.config = fake.normalize(glass)
       fake.fill = Qt.rgba(0, 0, 0, 0.36)
       verify(body.antialiasing)
@@ -1137,6 +1169,101 @@ Item {
       compare(fake.lastAction, "105/0xa")
     }
 
+    function test_menuWidthAndSections() {
+      const longTitle = "priard/omarchy-spacedock-light-theme: Spacedock Light for Omarchy. Navy ink on ivory, a morning launch, a ringed planet and matching animations."
+      const first = {key: "x", address: "0xa", ws: 1, focused: true, toplevel: {title: longTitle}}
+      const second = {key: "x", address: "0xb", ws: 1, focused: false, toplevel: {title: "New Tab"}}
+      fake.windows = [first, second]
+      fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+      w.openMenu(body, fake.shelf[0], -1)
+      var menu = findChild(w, "spacedockMenu")
+      waitUntil(function() { return menu && menu.activeFocus })
+      verify(menu.width <= menu.maxWidth)
+      verify(menu.width < 500)
+      var winRow = child(menu, i => i.modelData && i.index === 1)
+      var sepRow = child(menu, i => i.modelData && i.modelData.header === "")
+      var actRow = child(menu, i => i.modelData && i.modelData.text === "menu.closeAll")
+      verify(winRow.checks)
+      verify(sepRow.separator && sepRow.height === Commons.Style.spacing.sm * 2 + 1)
+      verify(!actRow.checks)
+      var winLabel = child(winRow, i => i instanceof Text && i.text === w.menuEntries[1].text)
+      var actLabel = child(actRow, i => i instanceof Text && i.text === "menu.closeAll")
+      verify(winLabel.truncated)
+      verify(winLabel.x > actLabel.x)
+      compare(actLabel.x, Commons.Style.spacing.rowPaddingX)
+      w.closeMenu()
+    }
+
+    function test_threadProjectTree() {
+      const app = {key: "t3code", address: "0xt", ws: 1, focused: true, toplevel: {title: "T3 Code"}}
+      fake.windows = [app]
+      fake.agentData = {
+        agent: "", state: "working", count: 1,
+        rows: [
+          { id: "t1", text: "Active work", state: "working", project: "priard.spacedock", projectId: "p1", address: "0xt" },
+          { id: "t2", text: "Loose thread", state: "", address: "0xt" },
+          { id: "t3", text: "Sibling work", state: "", project: "priard.spacedock", projectId: "p1", address: "0xt" },
+          { id: "t4", text: "Light A", state: "", project: "Spacedock Light", projectId: "p2",
+            projectIcon: { kind: "emoji", emoji: "🪐" }, address: "0xt" },
+          { id: "t5", text: "Light B", state: "", project: "Spacedock Light", projectId: "p2",
+            projectIcon: { kind: "emoji", emoji: "🪐" }, address: "0xt" },
+          { id: "t6", text: "Solo thread", state: "", project: "omazen", projectId: "p3", address: "0xt" }
+        ]
+      }
+      try {
+        const item = { key: "t3code", windows: [app] }
+        w.openMenu(body, item, 1)
+        var menu = findChild(w, "spacedockMenu")
+        waitUntil(function() { return menu && menu.activeFocus && menu.height > 200 })
+        // First thread is preselected, not the collapsible group row.
+        compare(w.menuEntries[menu.currentIndex].text, "Active work")
+        var group1Idx = w.menuEntries.findIndex(e => e.toggle && e.groupId === "p1")
+        var child1Idx = w.menuEntries.findIndex(e => e.text === "Active work")
+        var child2Idx = w.menuEntries.findIndex(e => e.text === "Sibling work")
+        var group2Idx = w.menuEntries.findIndex(e => e.toggle && e.groupId === "p2")
+        var lightAIdx = w.menuEntries.findIndex(e => e.text === "Light A")
+        var soloIdx = w.menuEntries.findIndex(e => e.text === "Solo thread")
+        verify(group1Idx >= 0 && child1Idx === group1Idx + 1 && child2Idx === group1Idx + 2)
+        compare(w.menuEntries[child1Idx].tree, "mid")
+        compare(w.menuEntries[child2Idx].tree, "last")
+        compare(w.menuEntries[group1Idx].count, "2")
+        compare(w.menuEntries[group1Idx].projectIcon.text, "PS")
+        compare(w.menuEntries[group2Idx].projectIcon.emoji, "🪐")
+        compare(w.menuEntries[soloIdx].projectIcon.text, "ON")
+        var group1Row = child(menu, i => i.modelData && i.index === group1Idx)
+        var child1Row = child(menu, i => i.modelData && i.index === child1Idx)
+        var lightARow = child(menu, i => i.modelData && i.index === lightAIdx)
+        var closeRow = child(menu, i => i.modelData && i.modelData.text === "menu.close")
+        verify(group1Row.hasProjectBadge)
+        verify(!!child(group1Row, i => i instanceof Text && i.text === "PS"))
+        verify(child1Row.treeChild && child1Row.checks)
+        verify(lightARow.treeChild && !lightARow.checks)
+        verify(!closeRow.checks)
+        // Collapsing a project hides its children without changing menu width.
+        var beforeWidth = menu.width
+        var beforeHeight = menu.height
+        menu.activate(group1Idx)
+        verify(w.menuOpen)
+        compare(menu.currentIndex, group1Idx)
+        verify(child1Row.hidden)
+        compare(menu.width, beforeWidth)
+        compare(menu.height, beforeHeight - Commons.Style.spacing.popupRowHeight * 2)
+        // Keyboard Down skips hidden children to the loose thread.
+        menu.moveSelection(1)
+        compare(w.menuEntries[menu.currentIndex].text, "Loose thread")
+        // Re-expanding restores children and activating a thread runs its action.
+        menu.activate(group1Idx)
+        verify(!child1Row.hidden)
+        compare(menu.height, beforeHeight)
+        menu.activate(child1Idx)
+        compare(fake.lastAction, "thread:t1")
+        verify(!w.menuOpen)
+      } finally {
+        fake.agentData = Model.EMPTY_AGENT
+        w.closeMenu()
+      }
+    }
+
     function test_overflowOwner() {
       var row = overflowRow("app", "1")
       var app = row.value
@@ -1533,6 +1660,50 @@ Item {
       compare(grab.active, false)
       Hyprland.monitors = {values:[here, other]}
       verify(!w.obscured && !w.menuOpen && !w.folderOpen)
+    }
+
+    function test_trashBadge() {
+      var trash = child(w, i => i instanceof TrashIcon)
+      var badge = child(trash, i => i.objectName === "trashCountBadge")
+      var label = child(badge, i => i instanceof Text)
+      var oldStyleRadius = Commons.Style.cornerRadius
+      var oldDockRadius = fake.radius
+      var oldCount = fake.trash.count
+      var oldPalette = fake.iconPalette
+      try {
+        fake.iconPalette = {
+          background: "#c5cbd0", accent: "#9b3200",
+          badgeFill: "#f3e2d3", badgeBorder: "#d7a98f", badgeText: "#9b3200"
+        }
+        // Manual dock rounding rounds the badge even on a square Omarchy theme.
+        Commons.Style.cornerRadius = 0
+        fake.radius = 12
+        fake.trash.count = 5
+        verify(badge.visible)
+        compare(badge.radius, badge.height / 2)
+        verify(badge.antialiasing)
+        compare(badge.width, badge.height)
+        compare(label.text, "5")
+        verify(!label.font.bold)
+        compare(String(badge.color), "#f3e2d3")
+        compare(String(badge.border.color), "#d7a98f")
+        compare(String(label.color), "#9b3200")
+        verify(badge.x >= 0 && badge.y >= 0 && badge.x + badge.width <= trash.width && badge.y + badge.height <= trash.height)
+
+        // Multi-digit counts widen into a pill; square dock corners square the badge.
+        fake.trash.count = 120
+        compare(label.text, "99+")
+        verify(badge.width > badge.height)
+        Commons.Style.cornerRadius = 8
+        fake.radius = 0
+        compare(badge.radius, 0)
+        verify(!badge.antialiasing)
+      } finally {
+        Commons.Style.cornerRadius = oldStyleRadius
+        fake.radius = oldDockRadius
+        fake.trash.count = oldCount
+        fake.iconPalette = oldPalette
+      }
     }
   }
 }

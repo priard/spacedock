@@ -258,6 +258,13 @@ Item {
       reply(dock.action, threads)
       compare(dock.focused, ["a", "b"])
       compare(dock.commands, [["herdr", "--session", "work", "agent", "focus", "w1:p1"]])
+      dock.openAgentRow(thread, app, 1)
+      reply(dock.action, [{ id: "thread", env: "env-1" }])
+      compare(dock.focused, ["a", "b", "b"])
+      compare(dock.commands, [
+        ["herdr", "--session", "work", "agent", "focus", "w1:p1"],
+        ["gio", "open", "--", "t3code://threads/env-1/thread"]
+      ])
     }
 
     function test_focus_order() {

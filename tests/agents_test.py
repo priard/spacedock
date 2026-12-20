@@ -396,6 +396,19 @@ class Scanner(unittest.TestCase):
         self.assertEqual(self.output("--t3-only", '--thread="th-2"'), [{"id": "th-2"}])
         for target in (12, 40, 41, "missing", "' OR 1=1 --"):
             self.assertEqual(self.output("--t3-only", "--thread=" + json.dumps(target)), [])
+        env_file = self.root / "userdata" / "environment-id"
+        env_file.write_text("8b92cbdd-b3d0-4ac6-9317-f3b7e2c3cbc5\n")
+        self.assertEqual(self.output("--t3-only", '--thread="th-2"'),
+                         [{"id": "th-2", "env": "8b92cbdd-b3d0-4ac6-9317-f3b7e2c3cbc5"}])
+        self.assertNotIn("env", self.output("--t3-only")[0])
+        for bad in ("", "-bad", "../etc", "a/b", "line1\nline2", "x" * 129, "non\u00e9"):
+            env_file.write_text(bad)
+            self.assertEqual(self.output("--t3-only", '--thread="th-2"'), [{"id": "th-2"}])
+        env_file.unlink()
+        target_file = self.root / "userdata" / "real-env"
+        target_file.write_text("env-link")
+        env_file.symlink_to(target_file)
+        self.assertEqual(self.output("--t3-only", '--thread="th-2"'), [{"id": "th-2"}])
         self.read.assert_not_called()
         self.snapshot.assert_not_called()
 
@@ -452,6 +465,95 @@ class Scanner(unittest.TestCase):
         self.assertEqual(self.output("--t3-only"), [])
         db.execute("DROP TABLE orchestration_v2_projection_runs")
         self.assertIsNone(self.output("--t3-only"))
+
+    def test_t3_projects_exclude_scratch_and_deleted_projects(self):
+        dbdir = self.root / "userdata"
+        dbdir.mkdir()
+        path = dbdir / "statev2.sqlite"
+        db = sqlite3.connect(path)
+        self.addCleanup(db.close)
+        scratch = str((self.root / "scratch").resolve())
+        db.executescript(f"""
+          CREATE TABLE projection_projects (project_id, title, workspace_root, deleted_at);
+          CREATE TABLE orchestration_v2_projection_threads
+            (thread_id, project_id, title, payload_json, updated_at TEXT, archived_at, deleted_at);
+          CREATE TABLE orchestration_v2_projection_runs (run_id, thread_id, status, completed_at, ordinal);
+          CREATE TABLE orchestration_v2_projection_runtime_requests (thread_id, status, kind);
+          INSERT INTO projection_projects VALUES
+            ('p1', 'priard.spacedock', '/tmp/spacedock', NULL),
+            ('p2', 'Spacedock Light', '/tmp/light', NULL),
+            ('p3', 'No project', '{scratch}', NULL),
+            ('p4', 'Custom Scratch', '{scratch}', NULL),
+            ('p5', 'Deleted', '/tmp/deleted', '2026-12-01');
+          INSERT INTO orchestration_v2_projection_threads VALUES
+            ('t1', 'p1', 'First', '{{}}', '2026-12-05', NULL, NULL),
+            ('t2', 'p2', 'Second', '{{}}', '2026-12-04', NULL, NULL),
+            ('t3', 'p3', 'Scratch by name', '{{}}', '2026-12-03', NULL, NULL),
+            ('t4', 'p4', 'Scratch by root', '{{}}', '2026-12-02', NULL, NULL),
+            ('t5', 'p5', 'Removed project', '{{}}', '2026-12-01', NULL, NULL);
+        """)
+        db.commit()
+        rows = self.output("--t3-only")
+        self.assertEqual([(r["id"], r["project"], r["projectId"]) for r in rows], [
+            ("t1", "priard.spacedock", "p1"),
+            ("t2", "Spacedock Light", "p2"),
+            ("t3", "", ""),
+            ("t4", "", ""),
+            ("t5", "", ""),
+        ])
+
+    def test_t3_project_icons_resolve_emoji_monogram_and_confined_favicons(self):
+        dbdir = self.root / "userdata"
+        dbdir.mkdir()
+        db = sqlite3.connect(dbdir / "statev2.sqlite")
+        self.addCleanup(db.close)
+        repo_fav = self.root / "repo_fav"
+        (repo_fav / "public").mkdir(parents=True)
+        fav_png = repo_fav / "public" / "favicon.png"
+        fav_png.write_bytes(b"\x89PNG\r\n\x1a\n")
+        repo_esc = self.root / "repo_esc"
+        repo_esc.mkdir()
+        outside = self.root / "outside.png"
+        outside.write_bytes(b"\x89PNG\r\n\x1a\n")
+        (repo_esc / "favicon.png").symlink_to(outside)
+        repo_big = self.root / "repo_big"
+        repo_big.mkdir()
+        (repo_big / "favicon.png").write_bytes(b"x" * (256 * 1024 + 1))
+        db.executescript("""
+          CREATE TABLE projection_projects
+            (project_id, title, workspace_root, favicon_path, project_icon_json, deleted_at);
+          CREATE TABLE orchestration_v2_projection_threads
+            (thread_id, project_id, title, payload_json, updated_at TEXT, archived_at, deleted_at);
+          CREATE TABLE orchestration_v2_projection_runs (run_id, thread_id, status, completed_at, ordinal);
+          CREATE TABLE orchestration_v2_projection_runtime_requests (thread_id, status, kind);
+        """)
+        db.executemany("INSERT INTO projection_projects VALUES (?, ?, ?, ?, ?, NULL)", [
+            ("p1", "Spacedock Light", str(repo_fav), None, '{"kind":"emoji","emoji":"🪐"}'),
+            ("p2", "Web App", str(repo_fav), None, None),
+            ("p3", "Custom Mono", str(repo_fav), None, '{"kind":"monogram","text":"SD","color":"cyan"}'),
+            ("p4", "Escape", str(repo_esc), "../outside.png", None),
+            ("p5", "Too Big", str(repo_big), None, None),
+            ("p6", "Lucide Color", str(repo_esc), None, '{"kind":"lucide","name":"rocket","color":"emerald"}'),
+        ])
+        db.executemany("INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?, '{}', ?, NULL, NULL)", [
+            (f"t{i}", f"p{i}", f"Thread {i}", f"2026-12-{10 - i:02d}") for i in range(1, 7)
+        ])
+        db.commit()
+        rows = {r["id"]: r.get("projectIcon") for r in self.output("--t3-only")}
+        self.assertEqual(rows["t1"], {"kind": "emoji", "emoji": "🪐"})
+        self.assertEqual(rows["t2"], {"kind": "file", "path": str(fav_png.resolve())})
+        self.assertEqual(rows["t3"], {"kind": "monogram", "text": "SD", "color": "cyan"})
+        self.assertIsNone(rows["t4"])
+        self.assertIsNone(rows["t5"])
+        self.assertEqual(rows["t6"], {"kind": "monogram", "color": "emerald"})
+
+    def test_uri_quote_matches_urllib_for_special_t3_paths(self):
+        from urllib.parse import quote
+        for sample in (
+            "/home/user/.t3/userdata/statev2.sqlite",
+            "/tmp/my dir/a#b?c%20/żółć/statev2.sqlite",
+        ):
+            self.assertEqual(agents._uri_quote_path(sample), quote(sample, safe="/"))
 
 
 class SnapshotLimit(unittest.TestCase):

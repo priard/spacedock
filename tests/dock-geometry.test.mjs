@@ -29,6 +29,7 @@ test("Qt Quick lays out the dock within the plan", t => {
       id: win
       property Item contentItem: win
       property int screenHeight: 480
+      property real devicePixelRatio: 1
       property var screen: ({ name: "test", height: screenHeight, width: width })
       width: screen.width
       property var mask
@@ -75,7 +76,7 @@ test("Qt Quick lays out the dock within the plan", t => {
 
   for (const name of ["DockWindow", "Section", "IconStack", "KeyedModel", "WorkspaceDrag", "DropGap",
     "TailnetGroup", "AppIcon", "TrashIcon", "FolderIcon", "SmoothIcon", "Bounce", "AgentBadge", "FileThumb",
-    "RoundedMask", "DockOverlay", "OverflowMenu", "FolderPopup", "QuickLook", "LatestProcess", "FolderListing", "Poof", "Preview"]) {
+    "RoundedMask", "DockOverlay", "ContextMenu", "OverflowMenu", "FolderPopup", "QuickLook", "LatestProcess", "FolderListing", "Poof", "Preview"]) {
     // Layer-shell anchors and attached properties do not exist on an Item.
     let source = read(name + ".qml").replace(/^  (WlrLayershell\.|anchors \{ bottom: true;).*/gm, "")
       // Qt's internal Drag carries its source, without platform MIME data.

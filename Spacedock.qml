@@ -143,6 +143,7 @@ Item {
 
   ConfigStore {
     id: settings
+    onLoadedChanged: if (loaded) blurDebounce.restart()
     onFailed: {
       root.rejectPinMoves()
       Quickshell.execDetached(["omarchy-notification-send", root.t("settings.saveFailed")])
@@ -217,7 +218,8 @@ Item {
     id: iconSet
     appLibrary: root.appLibrary
     iconSet: root.config.iconSet
-    watchRevisionFile: !root.fsWatchOk
+    enabled: settings.loaded
+    watchRevisionFile: fsWatch.fallback || (fsWatch.ready && !root.fsWatchOk)
   }
   readonly property var iconSets: iconSet.sets
   function glyphSource(name) { return iconSet.glyphSource(name) }
@@ -290,17 +292,21 @@ Item {
   //
   // Omarchy 4.6 turns Hyprland's blur off and back on only through its
   // glassy toggles, so with its own dock off and a clear bar nothing blurs.
-  // Ask for the same glass its toggles load, after every config reload too.
+  // Load that glass only when Hyprland's blur is currently off, after every
+  // config reload too, so custom user or theme blur settings stay intact.
   // It leaves blur off where the session renders on the CPU.
   property string _lastBlurSig: ""
   function applyBlur() {
+    if (!settings.loaded) return
     var on = root.blurWanted ? "true" : "false"
     var alpha = Model.blurIgnoreAlpha(root.fill.a)
     var sig = on + ":" + alpha
     if (sig === root._lastBlurSig) return
     root._lastBlurSig = sig
     Quickshell.execDetached(["hyprctl", "eval",
-      (root.blurWanted ? "pcall(function() require(\"default.hypr.glass\")() end) " : "")
+      (root.blurWanted
+        ? "pcall(function() if not (hl.get_config and hl.get_config(\"decoration.blur.enabled\")) then require(\"default.hypr.glass\")() end end) "
+        : "")
       + "if _G.spacedock_blur_sig ~= \"" + sig + "\" then "
       + "if _G.spacedock_blur_rule then _G.spacedock_blur_rule:set_enabled(false) end "
       + "_G.spacedock_blur_rule = hl.layer_rule({ match = { namespace = \"^spacedock$\" }, blur = " + on
@@ -313,7 +319,7 @@ Item {
   onBlurAlphaChanged: blurDebounce.restart()
   Timer { id: blurDebounce; interval: 120; onTriggered: root.applyBlur() }
   Component.onCompleted: {
-    blurDebounce.restart()
+    if (settings.loaded) blurDebounce.restart()
     backdropRead.restart()
     if (root.wantT3) t3Read.restart()
     if (root.procScanArgs) procScanSoon.restart()
@@ -337,6 +343,23 @@ Item {
   // The theme's background until the wallpaper is sampled, and for a video.
   property color wallpaperTone: Commons.Color.background
   readonly property var backdrop: Model.over(root.fill, root.wallpaperTone)
+  readonly property color borderColor: {
+    var b = Model.dockBorder(root.fill, root.wallpaperTone)
+    return Qt.rgba(b.r, b.g, b.b, b.a)
+  }
+  readonly property color dividerColor: {
+    var d = Model.dockDivider(root.backdrop)
+    return Qt.rgba(d.r, d.g, d.b, d.a)
+  }
+  readonly property color activeDividerColor: {
+    var d = Model.dockDivider(Model.over(Style.selectedAccentFill, root.backdrop))
+    return Qt.rgba(d.r, d.g, d.b, d.a)
+  }
+  readonly property color standaloneDividerColor: {
+    if (Model.hasBackground(root.config)) return root.dividerColor
+    var d = Model.dockDivider(root.workspaceInk.surface)
+    return Qt.rgba(d.r, d.g, d.b, d.a)
+  }
   // Without a dock card, give just the current workspace a tinted surface.
   // Its label and running marks sit on that surface, not on the wallpaper.
   readonly property color workspaceFill: Util.alpha(Qt.tint(Commons.Color.popups.background,
@@ -424,6 +447,7 @@ Item {
   }
   FolderWatch {
     id: fsWatch
+    active: settings.loaded
     directories: root.watchedDirs
     // Let onInstalled collect all directories from this watch first.
     onReadyChanged: if (ready) Qt.callLater(appCatalog.watchReady)
@@ -482,11 +506,12 @@ Item {
   // ---- agents -------------------------------------------------------------
 
   // { session: { state, pids } } as reported by hooks/agent-hook.
+  readonly property var _emptyObj: ({})
   property var agents: Object.create(null)
   // Build one ownership map per window update for hooks, badges and the scanner.
   readonly property var procOwners: root.displayAwake && (root.config.agentStatus || root.config.agentIcons)
-    ? Model.agentOwners(root.mappedWindows) : ({})
-  readonly property var agentByWindow: root.agentStatusActive ? Model.agentWindows(root.agents, root.procOwners) : ({})
+    ? Model.agentOwners(root.mappedWindows) : root._emptyObj
+  readonly property var agentByWindow: root.agentStatusActive ? Model.agentWindows(root.agents, root.procOwners) : root._emptyObj
   // Process/herdr scan and T3 Code threads kept separately so T3 Code is
   // purely event-driven on its SQLite WAL and non-T3 process scans back off
   // on idle.
@@ -502,7 +527,7 @@ Item {
     t3: root.t3Scan
   })
   readonly property var agentInfo: root.displayAwake && (root.config.agentStatus || root.config.agentIcons)
-    ? Model.agentInfo(root.agentScan, root.mappedWindows, root.agentByWindow, root.procOwners) : ({})
+    ? Model.agentInfo(root.agentScan, root.mappedWindows, root.agentByWindow, root.procOwners) : root._emptyObj
 
   // { agent, state, count, rows } of an icon's windows, with what the
   // settings turn off left out.
@@ -568,8 +593,14 @@ Item {
       var w = Model.liveAgentWindow(row, r.owner, r.ws, root.mappedWindows, info)
       if (!w) return
       root.focusWindow(w)
-      if (!r.t3) Quickshell.execDetached(["herdr"].concat(row.session === "default" ? [] : ["--session", row.session])
-        .concat(["agent", "focus", row.pane]))
+      if (r.t3) {
+        var match = scan.t3 && scan.t3.find(function(t) { return t.id === row.id })
+        var url = Model.t3ThreadUrl(match && match.env, row.id)
+        if (url) Quickshell.execDetached(["gio", "open", "--", url])
+      } else {
+        Quickshell.execDetached(["herdr"].concat(row.session === "default" ? [] : ["--session", row.session])
+          .concat(["agent", "focus", row.pane]))
+      }
     }
   }
 

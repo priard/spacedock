@@ -7,6 +7,7 @@ ShellRoot {
   property bool displayAwake: true
   property var iconPalette: ({accent: "blue", background: "black"})
   property var ink: iconPalette
+  property real radius: 0
   property var trash: basket
   property bool hasFiles: false
   property bool failStart: false

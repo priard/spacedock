@@ -449,11 +449,47 @@ function windowChoices(windows, ws) {
   return local.map(function(w) {
     return {
       toplevel: w.toplevel,
-      title: String(w.toplevel && w.toplevel.title || "").replace(/\s+/g, " ").trim(),
+      title: clip(w.toplevel && w.toplevel.title, 128),
       focused: w.focused,
       ws: ws === -1 ? w.ws : 0
     }
   })
+}
+
+// Whether each menu row's section (or tree group) reserves a left gutter for a
+// checkmark or status badge. Sections split at empty-header separators, keeping
+// dock actions below a separator flush left instead of inheriting an empty
+// gutter; tree children check only their own parent group.
+function menuSectionChecks(entries) {
+  var list = Array.isArray(entries) ? entries : []
+  var out = new Array(list.length)
+  var start = 0
+  while (start < list.length) {
+    if (list[start] && list[start].header === "") { out[start++] = false; continue }
+    var end = start
+    var gutter = false
+    var groupGutter = Object.create(null)
+    while (end < list.length && !(list[end] && list[end].header === "")) {
+      var e = list[end]
+      if (e && e.header === undefined && !e.toggle) {
+        var marked = e.checked !== undefined || !!e.state
+        if (e.parentGroup) {
+          if (marked) groupGutter[e.parentGroup] = true
+        } else if (marked) {
+          gutter = true
+        }
+      }
+      end++
+    }
+    for (var i = start; i < end; i++) {
+      var row = list[i]
+      out[i] = row && row.toggle ? false
+        : row && row.parentGroup ? !!groupGutter[row.parentGroup]
+        : gutter
+    }
+    start = end
+  }
+  return out
 }
 
 // Names an app's icon may go by in an Omarchy icon set, best first: its own
@@ -538,9 +574,19 @@ function previewCommand(script, folder, args, look) {
     look ? "look" : "thumbs", folder].concat(args)
 }
 
+function pinnedCount(items) {
+  if (!items || !items.length) return 0
+  var n = 0
+  for (var i = 0; i < items.length; i++) if (items[i].pinned) n++
+  return n
+}
+
 // Keep the real name untouched for file operations and URI encoding.
 function fileLabel(name) {
-  return String(name).replace(/\r\n|[\n\r\u2028\u2029]/g, "↵").replace(/\t/g, "⇥")
+  var s = String(name)
+  return /[\r\n\t\u2028\u2029]/.test(s)
+    ? s.replace(/\r\n|[\n\r\u2028\u2029]/g, "↵").replace(/\t/g, "⇥")
+    : s
 }
 
 function fileUrl(path) {
@@ -1119,6 +1165,89 @@ function t3ThreadState(t) {
   return t.run === "failed" ? "waiting" : t.run === "completed" ? "done" : ""
 }
 
+// T3 Code project icon palette and deterministic monogram generator, matching
+// T3 Code's sidebar badges (dark -400 / light -600 Tailwind shades).
+var T3_ICON_COLORS = [
+  "gray", "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal",
+  "cyan", "sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose"
+]
+var T3_ICON_DARK = {
+  gray: "#9ca3af", red: "#f87171", orange: "#fb923c", amber: "#fbbf24",
+  yellow: "#facc15", lime: "#a3e635", green: "#4ade80", emerald: "#34d399",
+  teal: "#2dd4bf", cyan: "#22d3ee", sky: "#38bdf8", blue: "#60a5fa",
+  indigo: "#818cf8", violet: "#a78bfa", purple: "#c084fc", fuchsia: "#e879f9",
+  pink: "#f472b6", rose: "#fb7185"
+}
+var T3_ICON_LIGHT = {
+  gray: "#4b5563", red: "#dc2626", orange: "#ea580c", amber: "#d97706",
+  yellow: "#ca8a04", lime: "#65a30d", green: "#16a34a", emerald: "#059669",
+  teal: "#0d9488", cyan: "#0891b2", sky: "#0284c7", blue: "#2563eb",
+  indigo: "#4f46e5", violet: "#7c3aed", purple: "#9333ea", fuchsia: "#c026d3",
+  pink: "#db2777", rose: "#e11d48"
+}
+
+function t3ProjectMonogram(title) {
+  var s = String(title || "")
+  if (typeof s.normalize === "function") s = s.normalize("NFKC")
+  var words = s.trim().split(/[\s._\-/\\:,;|()\[\]{}<>@#$%^&*+=~`"'!?]+/).filter(Boolean)
+  if (!words.length) return "PR"
+  var chars = Array.from(words[0])
+  var first = chars[0] || "P"
+  if (/^[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(first)) return first
+  var second = chars.slice(1).find(function(c) { return /^[0-9]$/.test(c) })
+    || (words.length > 1 ? Array.from(words[words.length - 1])[0] : chars[chars.length - 1])
+    || first
+  return (first + second).toUpperCase()
+}
+
+function t3ProjectColorName(title) {
+  var s = String(title || "")
+  if (typeof s.normalize === "function") s = s.normalize("NFKC")
+  s = s.trim().toLowerCase() || "project"
+  var n = 0
+  for (var i = 0; i < s.length; i++) {
+    var cp = s.codePointAt(i)
+    if (cp > 0xffff) i++
+    n = (n * 31 + cp) % T3_ICON_COLORS.length
+  }
+  return T3_ICON_COLORS[n] || "blue"
+}
+
+function t3ProjectColorHex(colorName, surface) {
+  var name = Object.prototype.hasOwnProperty.call(T3_ICON_DARK, colorName) ? colorName : "blue"
+  var s = typeof surface === "string" ? parseCss(surface) : surface
+  var rgb = s && typeof s.r === "number" && typeof s.g === "number" && typeof s.b === "number"
+    ? { r: s.r, g: s.g, b: s.b } : { r: 0, g: 0, b: 0 }
+  var lum = luminance(rgb)
+  var light = contrastFromLum(0, lum) > contrastFromLum(1, lum)
+  return light ? T3_ICON_LIGHT[name] : T3_ICON_DARK[name]
+}
+
+function t3ProjectIcon(title, raw) {
+  var fallbackText = t3ProjectMonogram(title)
+  var fallbackColor = t3ProjectColorName(title)
+  if (raw && typeof raw === "object") {
+    if (raw.kind === "emoji" && typeof raw.emoji === "string") {
+      var emoji = raw.emoji.trim()
+      if (emoji.length >= 1 && emoji.length <= 16 && !/[\x00-\x1f]/.test(emoji))
+        return { kind: "emoji", emoji: emoji }
+    }
+    if (raw.kind === "file" && typeof raw.path === "string") {
+      var p = raw.path
+      if (p.charAt(0) === "/" && p.length <= 1024 && !/\0/.test(p) && /\.(?:svg|png|ico|webp|jpe?g|gif)$/i.test(p))
+        return { kind: "file", url: fileUrl(p), text: fallbackText, color: fallbackColor }
+    }
+    if (raw.kind === "monogram") {
+      var color = typeof raw.color === "string" && Object.prototype.hasOwnProperty.call(T3_ICON_DARK, raw.color)
+        ? raw.color : fallbackColor
+      var text = typeof raw.text === "string" ? raw.text.trim() : ""
+      if (!text || text.length > 8 || /[\x00-\x1f]/.test(text)) text = fallbackText
+      return { kind: "monogram", text: text, color: color }
+    }
+  }
+  return { kind: "monogram", text: fallbackText, color: fallbackColor }
+}
+
 // Pending decisions share the badge with failures but come first in the menu.
 function t3MenuRank(t) {
   if (t.pending > 0 || t.run === "waiting") return 4
@@ -1143,7 +1272,14 @@ function agentInfo(scan, windows, reports, owners = agentOwners(windows), limit 
   var recent = scan.t3 || []
   if (recent.length > limit) recent = recent.slice().sort(function(a, b) { return t3MenuRank(b) - t3MenuRank(a) })
   var threads = recent.map(function(t) {
-    return { id: t.id, text: clip(t.title, 48), state: t3ThreadState(t) }
+    var row = { id: t.id, text: clip(t.title, 128), state: t3ThreadState(t) }
+    var project = clip(t.project, 64)
+    if (project) {
+      row.project = project
+      row.projectId = typeof t.projectId === "string" && t.projectId ? t.projectId.slice(0, 128) : project
+      row.projectIcon = t3ProjectIcon(project, t.projectIcon)
+    }
+    return row
   })
   windows.forEach(function(w) {
     var key = String(w.pid)
@@ -1181,9 +1317,45 @@ function agentInfo(scan, windows, reports, owners = agentOwners(windows), limit 
       var cur = put(w.address, logo, herdrState(a.agent_status))
       if (scan.stale && scan.stale[session]) cur.stale = true
       if (cur.rows.length < limit)
-        cur.rows.push({ agent: id, text: clip(a.title || id, 48), state: herdrState(a.agent_status),
+        cur.rows.push({ agent: id, text: clip(a.title || id, 128), state: herdrState(a.agent_status),
           session: session, pane: String(a.pane_id || ""), address: w.address })
     })
+  })
+  return out
+}
+
+// Group T3 Code threads that share a project (2+ threads) into tree groups,
+// ordered by each group's first (highest-priority, most recent) thread.
+// Single-thread projects stay flat with the project name as a subtle note;
+// unassigned threads stay flat without a note.
+function groupThreadRows(rows) {
+  var list = Array.isArray(rows) ? rows : []
+  var counts = Object.create(null)
+  var grouped = Object.create(null)
+  list.forEach(function(r) {
+    if (!r || !r.project) return
+    var key = r.projectId || r.project
+    counts[key] = (counts[key] || 0) + 1
+    if (!grouped[key]) grouped[key] = []
+    grouped[key].push(r)
+  })
+  var emitted = Object.create(null)
+  var out = []
+  list.forEach(function(r) {
+    if (!r) return
+    var key = r.project ? (r.projectId || r.project) : ""
+    if (key && counts[key] >= 2) {
+      if (emitted[key]) return
+      emitted[key] = true
+      var members = grouped[key]
+      var state = ""
+      members.forEach(function(m) { state = strongerAgentState(state, m.state || "") })
+      out.push({ kind: "group", id: key, title: r.project, count: members.length, state: state,
+        icon: r.projectIcon || t3ProjectIcon(r.project, null), rows: members })
+    } else {
+      out.push({ kind: "row", row: r, note: r.project || "",
+        icon: r.project ? (r.projectIcon || t3ProjectIcon(r.project, null)) : null })
+    }
   })
   return out
 }
@@ -1214,6 +1386,16 @@ function liveAgentWindow(row, owner, ws, mapped, info) {
   return entry.rows.some(function(r) {
     return r.session === row.session && r.pane === row.pane && r.agent === row.agent
   }) ? current : null
+}
+
+// Deep link to a specific T3 Code thread on the local environment, matching
+// T3 Code's desktop URL handler (t3code://threads/<environmentId>/<threadId>).
+function t3ThreadUrl(envId, threadId) {
+  if (typeof envId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(envId)) return ""
+  if (typeof threadId !== "string" && !Number.isSafeInteger(threadId)) return ""
+  var id = String(threadId)
+  if (!/^[^\0\r\n]{1,256}$/.test(id) || id === "." || id === "..") return ""
+  return "t3code://threads/" + encodeURIComponent(envId) + "/" + encodeURIComponent(id)
 }
 
 // What an icon standing for some windows shows: the strongest state, the
@@ -1331,6 +1513,12 @@ function agentSpinnerSvg(color) {
     + "\" stroke-width=\"3.2\" stroke-linecap=\"round\"/></svg>"
 }
 
+function chevronSvg(color) {
+  return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 12 12\" width=\"12\" height=\"12\">"
+    + "<path d=\"M4.25 2.5L7.75 6L4.25 9.5\" fill=\"none\" stroke=\"" + color
+    + "\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+}
+
 // Omarchy's dock visibility modes that show it. Turning it back on restores
 // the saved one; anything else read from the config falls back to Omarchy's default.
 // `omarchy dock pinned`: one desktop id per line, in dock order. The shelf
@@ -1359,9 +1547,11 @@ function luminance(c) {
   function channel(v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
   return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b)
 }
-function contrast(a, b) {
-  var x = luminance(a), y = luminance(b)
+function contrastFromLum(x, y) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+function contrast(a, b) {
+  return contrastFromLum(luminance(a), luminance(b))
 }
 
 function mix(a, b, t) {
@@ -1377,13 +1567,14 @@ function over(fill, under) {
 // step of it toward white or black (whichever bg leaves more room for) that
 // does, so a theme's hue survives wherever it can.
 function readable(fg, bg, ratio) {
-  if (contrast(fg, bg) >= ratio) return fg
-  var white = { r: 1, g: 1, b: 1 }, black = { r: 0, g: 0, b: 0 }
-  var to = contrast(white, bg) >= contrast(black, bg) ? white : black
+  var lb = luminance(bg)
+  if (contrastFromLum(luminance(fg), lb) >= ratio) return fg
+  var to = contrastFromLum(1, lb) >= contrastFromLum(0, lb)
+    ? { r: 1, g: 1, b: 1 } : { r: 0, g: 0, b: 0 }
   var lo = 0, hi = 1
   for (var i = 0; i < 16; i++) {
     var t = (lo + hi) / 2
-    if (contrast(mix(fg, to, t), bg) >= ratio) hi = t
+    if (contrastFromLum(luminance(mix(fg, to, t)), lb) >= ratio) hi = t
     else lo = t
   }
   return mix(fg, to, hi)
@@ -1445,6 +1636,13 @@ function dockIconPalette(pal, roles, surface) {
   var ink = fitCss(roles.icon_contrast || pal.background, fill, 4.5)
   var end = roles.icon_main_end || accent
   var shadow = roles.icon_shadow || pal.dark
+  // The count badge sits over the icon rather than cutting through its face:
+  // gently tint the theme background toward the icon accent and mix an opaque
+  // border so Qt's non-overlapping border strip stays solid on every surface.
+  var base = parseCss(pal.background) || parseCss(ink)
+  var badgeFill = base && fill ? mix(base, fill, 0.12) : base
+  var badgeText = fill && badgeFill ? readable(fill, badgeFill, 4.5) : fill
+  var badgeBorder = badgeFill && badgeText ? mix(badgeFill, badgeText, 0.32) : badgeText
   return {
     accent: accent,
     end: contrast(parseCss(end), parseCss(ink)) >= 3 ? end : accent,
@@ -1452,16 +1650,102 @@ function dockIconPalette(pal, roles, surface) {
     shadow: shadow,
     edge: contrast(fill, surface) < 2 ? fitCss(shadow, surface, 3) : "none",
     paper: roles.icon_paper || pal.foreground,
-    mark: roles.icon_mark || pal.muted
+    mark: roles.icon_mark || pal.muted,
+    badgeFill: badgeFill ? toCss(badgeFill) : ink,
+    badgeBorder: badgeBorder ? toCss(badgeBorder) : accent,
+    badgeText: badgeText ? toCss(badgeText) : accent
   }
 }
 
-// Hyprland's ignore_alpha threshold for the dock's blur rule: high enough to
-// keep anti-aliased rounded-corner pixels from catching blur fringe, yet
-// always well below the dock fill's own alpha so the card itself blurs.
+// Hyprland's ignore_alpha threshold for the dock's blur rule: high enough
+// that anti-aliased rounded-corner pixels (including faint shadow strokes)
+// stay below the cutoff instead of catching a dark blur rim, yet safely
+// below the dock fill's own quantized alpha and translucent popups.
 function blurIgnoreAlpha(fillAlpha) {
   var a = typeof fillAlpha === "number" && isFinite(fillAlpha) ? fillAlpha : 0
-  return Math.round(Math.max(0.05, Math.min(0.45, a * 0.5)) * 100) / 100
+  if (a <= 0) return 0.05
+  var cutoff = Math.min(a * 0.88, a - 0.02)
+  return Math.round(Math.max(0.01, Math.min(0.65, cutoff)) * 100) / 100
+}
+
+// Tonal stroke for a surface: deepens light surfaces in their own hue and
+// lifts dark ones toward white, keeping warm themes warm and cool ones cool.
+function surfaceStroke(surface) {
+  function clamp01(v) { return typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(1, v)) : 0 }
+  function shade(v) { return Math.pow(clamp01(v), 2.4) * 0.35 }
+  var s = { r: clamp01(surface && surface.r), g: clamp01(surface && surface.g), b: clamp01(surface && surface.b) }
+  var lum = luminance(s)
+  var light = contrastFromLum(0, lum) > contrastFromLum(1, lum)
+  return {
+    surface: s,
+    lum: lum,
+    light: light,
+    color: light ? { r: shade(s.r), g: shade(s.g), b: shade(s.b) } : mix(s, { r: 1, g: 1, b: 1 }, 0.85)
+  }
+}
+
+// Tonal border fitted to the dock's active surface (fill over wallpaper):
+// deepens light surfaces in their own hue and lifts dark ones toward white
+// until the rendered stroke stands off both the card and the wallpaper at a
+// subtle contrast. Composited over fill so Qt's non-overlapping border strip
+// stays opaque on opaque docks and matches glass opacity on translucent ones.
+function dockBorder(fill, wallpaper) {
+  function clamp01(v) { return typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(1, v)) : 0 }
+  var f = fill || { r: 0, g: 0, b: 0, a: 0 }
+  var fr = clamp01(f.r), fg = clamp01(f.g), fb = clamp01(f.b)
+  var fa = typeof f.a === "number" && isFinite(f.a) ? clamp01(f.a) : 1
+  var w = wallpaper ? { r: clamp01(wallpaper.r), g: clamp01(wallpaper.g), b: clamp01(wallpaper.b) }
+    : { r: fr, g: fg, b: fb }
+  var tone = surfaceStroke(over({ r: fr, g: fg, b: fb, a: fa }, w))
+  var surface = tone.surface, lumSurf = tone.lum, lumWall = luminance(w), light = tone.light, stroke = tone.color
+  var targetSurf = fa === 0 ? 1.6 : light ? 1.38 : 1.45
+  var targetWall = fa === 0 ? 1.6 : 1.28
+  var sa = 0.34, best = -1
+  for (var i = 12; i <= 34; i++) {
+    var t = i / 100
+    var lSeen = luminance(mix(surface, stroke, t))
+    var cs = contrastFromLum(lSeen, lumSurf)
+    var cw = contrastFromLum(lSeen, lumWall)
+    if (cs >= targetSurf && cw >= targetWall) { sa = t; break }
+    var score = Math.min(cs / targetSurf, cw / targetWall)
+    if (score > best) { best = score; sa = t }
+  }
+  var a = sa + fa * (1 - sa)
+  return {
+    r: a > 0 ? (sa * stroke.r + fa * (1 - sa) * fr) / a : stroke.r,
+    g: a > 0 ? (sa * stroke.g + fa * (1 - sa) * fg) / a : stroke.g,
+    b: a > 0 ? (sa * stroke.b + fa * (1 - sa) * fb) / a : stroke.b,
+    a: a
+  }
+}
+
+// Tonal divider drawn over a dock surface (card backdrop or workspace pill):
+// shares dockBorder's hue at a slightly gentler contrast so crisp rounded-pixel
+// dividers match the visual weight of the outer border without overpowering it.
+function dockDivider(surface) {
+  var tone = surfaceStroke(surface)
+  var s = tone.surface, lumSurf = tone.lum, stroke = tone.color
+  var target = tone.light ? 1.28 : 1.35
+  var sa = 0.34
+  for (var i = 10; i <= 34; i++) {
+    var t = i / 100
+    if (contrastFromLum(luminance(mix(s, stroke, t)), lumSurf) >= target) {
+      sa = t
+      break
+    }
+  }
+  return { r: stroke.r, g: stroke.g, b: stroke.b, a: sa }
+}
+
+// Snap a 1 px logical divider to an exact device-pixel column centred on its
+// slot so fractional scales never draw neighbouring dividers at uneven widths.
+function hairline(globalX, scale) {
+  var s = typeof scale === "number" && isFinite(scale) && scale > 0 ? scale : 1
+  var x = typeof globalX === "number" && isFinite(globalX) ? globalX : 0
+  var phys = Math.max(1, Math.round(s))
+  var width = phys / s
+  var snapped = Math.round((x + (1 - width) / 2) * s) / s
+  return { offset: snapped - x, width: width }
 }
 
 // ---- tailnet ----------------------------------------------------------------
@@ -1601,7 +1885,7 @@ if (typeof module !== "undefined") module.exports = {
   trashCount: trashCount, trashArt: trashArt,
   driveArt: driveArt, parseDrives: parseDrives, DRIVE_ICON: DRIVE_ICON,
   deviceArt: deviceArt, TAILNET_FOLDS: TAILNET_FOLDS, tailnetFolded: tailnetFolded, parseTailnet: parseTailnet, currentPeer: currentPeer, osGlyph: osGlyph,
-  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha,
+  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, hairline: hairline,
   omarchyDockModes: omarchyDockModes, omarchyDockMode: omarchyDockMode, omarchyPins: omarchyPins,
   pinMove: pinMove, trackPinMoves: trackPinMoves,
   isSpaceId: isSpaceId, canVisit: canVisit, liveWindows: liveWindows, folderList: folderList, editFolder: editFolder, validFolderPath: validFolderPath,
@@ -1609,8 +1893,8 @@ if (typeof module !== "undefined") module.exports = {
   SHELF: SHELF, normalizeConfig: normalizeConfig, motionDuration: motionDuration, parseLayouts: parseLayouts, layoutMark: layoutMark, layoutColor: layoutColor, pinTarget: pinTarget, placePin: placePin,
   workspacePath: workspacePath, rotateSlots: rotateSlots, workspaceGap: workspaceGap,
   SLOTS: SLOTS, spaceBlock: spaceBlock, spaceSlot: spaceSlot, parseMonitorBlocks: parseMonitorBlocks, monitorBlock: monitorBlock,
-  spaceIds: spaceIds, buildSections: buildSections, shelfItems: shelfItems, nextWindow: nextWindow,
-  windowChoices: windowChoices, updateAttention: updateAttention, windowUrgency: windowUrgency,
+  spaceIds: spaceIds, buildSections: buildSections, shelfItems: shelfItems, pinnedCount: pinnedCount, nextWindow: nextWindow,
+  windowChoices: windowChoices, menuSectionChecks: menuSectionChecks, updateAttention: updateAttention, windowUrgency: windowUrgency,
   monitorArea: monitorArea, coversBottom: coversBottom, outputAwake: outputAwake, scratchpadOpen: scratchpadOpen,
   outputPresent: outputPresent, previewOutputsAwake: previewOutputsAwake,
   fitSize: fitSize, previewCaptures: previewCaptures,
@@ -1618,10 +1902,10 @@ if (typeof module !== "undefined") module.exports = {
   droppedPaths: droppedPaths, folderView: folderView, listCommand: listCommand, SHOWN_MAX: SHOWN_MAX, iconNames: iconNames, fileKind: fileKind, kindColorName: kindColorName, parseThemeColors: parseThemeColors, kindArt: kindArt, folderArt: folderArt, placeGlyph: placeGlyph, thumbKind: thumbKind, previewLayout: previewLayout, agentWindows: agentWindows,
   parseAgentReport: parseAgentReport, agentScanArgs: agentScanArgs,
   pruneAgentReports: pruneAgentReports, agentOwners: agentOwners, mergeAgentScan: mergeAgentScan,
-  liveAgentOwner: liveAgentOwner, liveAgentWindow: liveAgentWindow, parseT3Threads: parseT3Threads, emptyAgentScan: emptyAgentScan,
+  liveAgentOwner: liveAgentOwner, liveAgentWindow: liveAgentWindow, t3ThreadUrl: t3ThreadUrl, groupThreadRows: groupThreadRows, t3ProjectMonogram: t3ProjectMonogram, t3ProjectColorName: t3ProjectColorName, t3ProjectColorHex: t3ProjectColorHex, t3ProjectIcon: t3ProjectIcon, parseT3Threads: parseT3Threads, emptyAgentScan: emptyAgentScan,
   acknowledgeAgents: acknowledgeAgents, herdrState: herdrState, isT3Code: isT3Code,
   fileLabel: fileLabel, fileUrl: fileUrl, previewCommand: previewCommand, lookKind: lookKind,
   parseAgentScan: parseAgentScan, t3ThreadState: t3ThreadState, agentInfo: agentInfo, agentSummary: agentSummary,
-  itemsAgentState: itemsAgentState, itemsUrgent: itemsUrgent, agentSpinnerSvg: agentSpinnerSvg,
+  itemsAgentState: itemsAgentState, itemsUrgent: itemsUrgent, agentSpinnerSvg: agentSpinnerSvg, chevronSvg: chevronSvg,
   corner: corner, dockRadius: dockRadius, innerRadius: innerRadius
 }

@@ -210,7 +210,44 @@ test("the window chooser is local in a section and labels every workspace on the
   const all = M.windowChoices(shelf.windows, -1)
   assert.deepEqual(all.map(r => r.ws), windows.map(w => w.ws))
   assert.equal(all[0].title, "<i>Draft</i> 1")
-  assert.match(source("DockOverlay.qml"), /id: rowLabel[^{}]*textFormat: Text\.PlainText/)
+  const longTitle = "x".repeat(200)
+  const bounded = M.windowChoices([
+    { key: "editor", ws: 1, focused: true, toplevel: { title: longTitle } },
+    { key: "editor", ws: 1, focused: false, toplevel: { title: "Short" } }
+  ], 1)
+  assert.equal(bounded[0].title.length, 128)
+  assert.ok(bounded[0].title.endsWith("…"))
+  assert.match(source("ContextMenu.qml"), /id: rowLabel[^{}]*textFormat: Text\.PlainText/)
+})
+
+test("menuSectionChecks reserves a gutter only for sections with checkmarks or active badges", () => {
+  assert.deepEqual(M.menuSectionChecks([
+    { header: "Windows" }, { text: "A", checked: true }, { text: "B", checked: false },
+    { header: "" },
+    { text: "Pin" }, { text: "Close" }
+  ]), [true, true, true, false, false, false])
+  assert.deepEqual(M.menuSectionChecks([
+    { header: "Threads" }, { text: "Active", state: "working" }, { text: "Quiet", state: "" },
+    { header: "" },
+    { text: "Close" }
+  ]), [true, true, true, false, false])
+  assert.deepEqual(M.menuSectionChecks([
+    { header: "Threads" }, { text: "Quiet A", state: "" }, { text: "Quiet B", state: "" },
+    { header: "" },
+    { text: "Close" }
+  ]), [false, false, false, false, false])
+  assert.deepEqual(M.menuSectionChecks([
+    { header: "Threads" },
+    { text: "Spacedock", toggle: true, groupId: "p1", state: "working" },
+    { text: "Active", parentGroup: "p1", state: "working" },
+    { text: "Quiet sibling", parentGroup: "p1", state: "" },
+    { text: "Loose", state: "" },
+    { text: "Light", toggle: true, groupId: "p2", state: "" },
+    { text: "Light A", parentGroup: "p2", state: "" },
+    { text: "Light B", parentGroup: "p2", state: "" },
+    { header: "" },
+    { text: "Close" }
+  ]), [false, false, true, true, false, false, false, false, false, false])
 })
 
 test("spacedock apps toggles the grid directly for every button mode", () => {

@@ -2,6 +2,7 @@
 """Read the dock's agent data as JSON."""
 
 import _json
+import _stat
 import posix
 import sys
 import time
@@ -17,7 +18,9 @@ MENU_ROWS = 8
 
 _SESSION_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
 _PANE_CHARS = _SESSION_CHARS | frozenset(":")
+_URI_SAFE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/")
 _SIMPLE_INTERPRETERS = frozenset(("node", "nodejs", "bun", "deno", "python", "python3"))
+_SIMPLE_INTERPRETERS_B = frozenset(s.encode() for s in _SIMPLE_INTERPRETERS)
 
 AGENT_IDS = frozenset((
     "claude", "codex", "grok", "opencode", "agy", "copilot", "crush",
@@ -26,6 +29,7 @@ AGENT_IDS = frozenset((
 ))
 _AGENT_BYTES = {a.encode(): a for a in AGENT_IDS}
 AGENT_PREFIXES = tuple(name + "-" for name in AGENT_IDS)
+_AGENT_PREFIXES_B = tuple(p.encode() for p in AGENT_PREFIXES)
 _HOSTS_B = frozenset(name[:15].encode() for name in (
     "ghostty", "kitty", "alacritty", "foot", "footclient", "wezterm", "wezterm-gui",
     "konsole", "gnome-terminal-server", "gnome-terminal", "kgx", "xfce4-terminal",
@@ -36,22 +40,36 @@ _HOSTS_B = frozenset(name[:15].encode() for name in (
 _enc_str = _json.encode_basestring_ascii
 
 
+def _env(name):
+    os_mod = sys.modules.get("os")
+    if os_mod is not None:
+        return os_mod.environ.get(name, "")
+    val = posix.environ.get(name.encode())
+    return val.decode("utf-8", "surrogateescape") if val else ""
+
+
+def _uri_quote_path(path):
+    if _URI_SAFE.issuperset(path):
+        return path
+    return "".join(c if c in _URI_SAFE else "".join(f"%{b:02X}" for b in c.encode("utf-8", "surrogateescape")) for c in path)
+
+
 def _is_session_name(s):
-    return 1 <= len(s) <= 64 and set(s) <= _SESSION_CHARS
+    return 1 <= len(s) <= 64 and _SESSION_CHARS.issuperset(s)
 
 
 def _is_pane_id(s):
-    return 1 <= len(s) <= 64 and s[0].isascii() and s[0].isalnum() and set(s) <= _PANE_CHARS
+    return 1 <= len(s) <= 64 and s[0].isascii() and s[0].isalnum() and _PANE_CHARS.issuperset(s)
 
 
 def _is_interpreter(s):
     return s in _SIMPLE_INTERPRETERS or (s.startswith("python3.") and len(s) > 8 and s[8:].isascii() and s[8:].isdigit())
 
 
-def _is_versioned(s):
-    t = s[1:] if s.startswith("v") else s
-    dot = t.find(".")
-    return dot > 0 and t[:dot].isascii() and t[:dot].isdigit()
+def _is_versioned_b(b):
+    t = b[1:] if b.startswith(b"v") else b
+    dot = t.find(b".")
+    return dot > 0 and t[:dot].isdigit()
 
 
 def _base(path, sep="/"):
@@ -165,14 +183,14 @@ def identify(pid):
     hit = _AGENT_BYTES.get(comm_b)
     if hit is not None:
         return hit, None
-    comm = comm_b.decode(errors="replace")
-    if comm != "herdr" and not (
-        _is_interpreter(comm) or comm == "MainThread"
-        or comm.startswith(AGENT_PREFIXES) or _is_versioned(comm)
+    if comm_b != b"herdr" and not (
+        comm_b in _SIMPLE_INTERPRETERS_B or comm_b == b"MainThread"
+        or (comm_b.startswith(b"python3.") and len(comm_b) > 8 and comm_b[8:].isdigit())
+        or comm_b.startswith(_AGENT_PREFIXES_B) or _is_versioned_b(comm_b)
     ):
         return None
     raw = read(f"{PROC}/{pid}/cmdline", 4097)
-    if comm == "herdr":
+    if comm_b == b"herdr":
         if len(raw) > 4096 or not raw.endswith(b"\0"):
             return None, None
         return None, herdr_session(raw[:-1].decode(errors="replace").split("\0"))
@@ -180,6 +198,7 @@ def identify(pid):
     names = [_base(a, b"/").decode(errors="replace") for a in argv]
     if names and names[0] in AGENT_IDS:
         return names[0], None
+    comm = comm_b.decode(errors="replace")
     if len(names) == 2 and (_is_interpreter(comm) or _is_interpreter(names[0])) and names[1] in AGENT_IDS:
         return names[1], None
     return None
@@ -234,40 +253,229 @@ def snapshot(session, deadline, want_rows, pane_id=None):
     return result
 
 
-def t3_threads(thread_id=None):
+def _t3_env_id(userdata):
+    path = userdata.rstrip("/") + "/environment-id"
+    try:
+        fd = posix.open(path, posix.O_RDONLY | posix.O_NONBLOCK | getattr(posix, "O_NOFOLLOW", 0))
+        try:
+            if not _stat.S_ISREG(posix.fstat(fd).st_mode):
+                return None
+            raw = posix.read(fd, 129)
+        finally:
+            posix.close(fd)
+    except OSError:
+        return None
+    if len(raw) > 128:
+        return None
+    try:
+        env = raw.decode("ascii").strip()
+    except UnicodeDecodeError:
+        return None
+    if not (1 <= len(env) <= 128) or not env[0].isalnum() or not _PANE_CHARS.issuperset(env):
+        return None
+    return env
+
+
+_T3_COLORS = frozenset((
+    "gray", "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal",
+    "cyan", "sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose",
+))
+_FAVICON_EXTS = (".svg", ".png", ".ico", ".webp", ".jpg", ".jpeg", ".gif")
+_FAVICON_CANDIDATES = (
+    "favicon.svg", "favicon.png", "favicon.ico",
+    "public/favicon.svg", "public/favicon.png", "public/favicon.ico",
+    "web/public/favicon.svg", "web/public/favicon.png",
+    "app/icon.svg", "app/icon.png", "app/favicon.ico",
+    "src/app/icon.svg", "src/app/icon.png",
+    "assets/icon.svg", "assets/icon.png", "assets/logo.svg", "assets/logo.png",
+)
+_FAVICON_CAP = 256 * 1024
+
+
+def _parse_project_icon(raw):
+    if not isinstance(raw, str) or not raw or len(raw) > 256:
+        return None
+    import json
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    kind = data.get("kind")
+    if kind == "emoji":
+        emoji = data.get("emoji")
+        if isinstance(emoji, str):
+            emoji = emoji.strip()
+            if 1 <= len(emoji) <= 16 and all(ord(c) >= 32 for c in emoji):
+                return {"kind": "emoji", "emoji": emoji}
+        return None
+    color = data.get("color")
+    color = color if isinstance(color, str) and color in _T3_COLORS else None
+    if kind == "monogram":
+        text = data.get("text")
+        if isinstance(text, str):
+            text = text.strip()
+            if 1 <= len(text) <= 8 and all(ord(c) >= 32 for c in text):
+                out = {"kind": "monogram", "text": text}
+                if color:
+                    out["color"] = color
+                return out
+        return None
+    if kind == "lucide":
+        legacy = data.get("monogramText") or data.get("monogram")
+        out = {"kind": "monogram"}
+        if isinstance(legacy, str):
+            legacy = legacy.strip()
+            if 1 <= len(legacy) <= 8 and all(ord(c) >= 32 for c in legacy):
+                out["text"] = legacy
+        if color:
+            out["color"] = color
+        return out if len(out) > 1 else None
+    return None
+
+
+def _resolve_favicon(workspace_root, favicon_path):
+    if not isinstance(workspace_root, str) or not workspace_root.startswith("/") or "\0" in workspace_root:
+        return None
+    try:
+        if not _stat.S_ISDIR(posix.stat(workspace_root).st_mode):
+            return None
+    except OSError:
+        return None
+    base = workspace_root.rstrip("/") or "/"
+    candidates = []
+    if isinstance(favicon_path, str) and favicon_path and "\0" not in favicon_path and len(favicon_path) <= 1024:
+        candidates.append(favicon_path if favicon_path.startswith("/") else base + "/" + favicon_path)
+    candidates.extend(base + "/" + rel for rel in _FAVICON_CANDIDATES)
+    found = []
+    for cand in candidates:
+        if not cand.lower().endswith(_FAVICON_EXTS):
+            continue
+        try:
+            posix.lstat(cand)
+        except OSError:
+            continue
+        found.append(cand)
+    if not found:
+        return None
     import os
-    home = os.environ.get("T3CODE_HOME") or os.path.expanduser("~/.t3")
-    path = os.path.join(home, "userdata", "statev2.sqlite")
-    if not os.path.exists(path):
+    try:
+        root_real = os.path.realpath(workspace_root)
+        if not _stat.S_ISDIR(posix.stat(root_real).st_mode):
+            return None
+    except OSError:
+        return None
+    prefix = root_real if root_real.endswith("/") else root_real + "/"
+    flags = posix.O_RDONLY | posix.O_NONBLOCK | getattr(posix, "O_NOFOLLOW", 0)
+    for cand in found:
+        try:
+            real = os.path.realpath(cand)
+            if not real.startswith(prefix) or not real.lower().endswith(_FAVICON_EXTS):
+                continue
+            fd = posix.open(real, flags)
+            try:
+                st = posix.fstat(fd)
+            finally:
+                posix.close(fd)
+            if _stat.S_ISREG(st.st_mode) and 0 < st.st_size <= _FAVICON_CAP:
+                return {"kind": "file", "path": real}
+        except OSError:
+            continue
+    return None
+
+
+def _abs_path(path):
+    if path.startswith("/") and "/." not in path and "//" not in path:
+        return path
+    import os
+    return os.path.abspath(path)
+
+
+def t3_threads(thread_id=None):
+    home = _env("T3CODE_HOME")
+    if not home:
+        user_home = _env("HOME")
+        if user_home:
+            home = user_home.rstrip("/") + "/.t3"
+        else:
+            import os
+            home = os.path.expanduser("~/.t3")
+    home_abs = _abs_path(home).rstrip("/") or "/"
+    userdata = home_abs + "/userdata"
+    path = userdata + "/statev2.sqlite"
+    try:
+        posix.stat(path)
+    except OSError:
         return None
     import sqlite3
-    from urllib.parse import quote
     vis = (" WHERE t.deleted_at IS NULL AND t.archived_at IS NULL"
            " AND json_extract(t.payload_json,'$.lineage.parentThreadId') IS NULL")
     try:
-        db = sqlite3.connect("file://" + quote(os.path.abspath(path), safe="/") + "?mode=ro", uri=True, timeout=1)
+        db = sqlite3.connect("file://" + _uri_quote_path(path) + "?mode=ro", uri=True, timeout=1)
         try:
             deadline = time.monotonic() + 1
             db.set_progress_handler(lambda: time.monotonic() >= deadline, 10000)
             db.row_factory = sqlite3.Row
             if thread_id is not None:
                 q = "SELECT t.thread_id AS id FROM orchestration_v2_projection_threads t" + vis + " AND t.thread_id=json_extract(?,'$') LIMIT 1"
-                return [dict(row) for row in db.execute(q, (thread_id,))]
+                rows = [dict(row) for row in db.execute(q, (thread_id,))]
+                if rows:
+                    env = _t3_env_id(userdata)
+                    if env:
+                        rows[0]["env"] = env
+                return rows
+            tcols = {row[1] for row in db.execute("PRAGMA table_info(orchestration_v2_projection_threads)")}
+            pcols = {row[1] for row in db.execute("PRAGMA table_info(projection_projects)")}
+            has_projects = "project_id" in tcols and "project_id" in pcols and "title" in pcols
+            if has_projects:
+                has_root = "workspace_root" in pcols
+                has_icon = "project_icon_json" in pcols
+                has_fav = "favicon_path" in pcols
+                scratch = home_abs + "/scratch"
+                blank = "coalesce(p.title,'')='' OR p.title='No project'" + (" OR p.workspace_root=?" if has_root else "")
+                proj_sel = (f",CASE WHEN {blank} THEN '' ELSE substr(p.title,1,64) END AS project"
+                            f",CASE WHEN {blank} THEN '' ELSE substr(coalesce(t.project_id,''),1,128) END AS projectId"
+                            + (f",CASE WHEN {blank} THEN '' ELSE substr(coalesce(p.project_icon_json,''),1,256) END AS _icon" if has_icon else "")
+                            + (f",CASE WHEN {blank} THEN '' ELSE substr(coalesce(p.favicon_path,''),1,1024) END AS _fav" if has_fav else "")
+                            + (f",CASE WHEN {blank} THEN '' ELSE substr(coalesce(p.workspace_root,''),1,1024) END AS _root" if has_root else ""))
+                proj_join = " LEFT JOIN projection_projects p ON p.project_id=t.project_id" + (
+                    " AND p.deleted_at IS NULL" if "deleted_at" in pcols else "")
+                proj_out = ",project,projectId" + (",_icon" if has_icon else "") + (",_fav" if has_fav else "") + (",_root" if has_root else "")
+                n_blank = 2 + int(has_icon) + int(has_fav) + int(has_root)
+                params = (scratch,) * n_blank if has_root else ()
+            else:
+                proj_sel = proj_join = proj_out = ""
+                params = ()
             q = ("WITH latest AS (SELECT thread_id,status,completed_at,max(ordinal) FROM orchestration_v2_projection_runs GROUP BY thread_id),"
                  "threads AS MATERIALIZED (SELECT t.thread_id AS id,substr(t.title,1,128) AS title,substr(r.status,1,32) AS run,"
                  "max(t.updated_at,coalesce(r.completed_at,'')) AS recent,substr(r.completed_at,1,64) AS completedAt,"
                  "t.thread_id IN (SELECT thread_id FROM orchestration_v2_projection_runtime_requests WHERE status='pending' AND kind<>'auth_refresh' AND thread_id IS NOT NULL) AS pending,"
                  "substr(json_extract(t.payload_json,'$.lastVisitedAt'),1,64) AS lastVisitedAt,"
-                 "substr(json_extract(t.payload_json,'$.settledAt'),1,64) AS settledAt"
-                 " FROM orchestration_v2_projection_threads t LEFT JOIN latest r ON r.thread_id=t.thread_id" + vis + "),"
+                 "substr(json_extract(t.payload_json,'$.settledAt'),1,64) AS settledAt" + proj_sel +
+                 " FROM orchestration_v2_projection_threads t LEFT JOIN latest r ON r.thread_id=t.thread_id" + proj_join + vis + "),"
                  "states AS (SELECT *,CASE WHEN pending OR run='waiting' THEN 3"
                  " WHEN run IN ('queued','preparing','starting','running') THEN 2"
                  " WHEN coalesce(settledAt,'')<>'' OR coalesce(completedAt,'')<=coalesce(lastVisitedAt,'') THEN 0"
                  " WHEN run='failed' THEN 3 WHEN run='completed' THEN 1 ELSE 0 END AS priority FROM threads)"
-                 " SELECT id,title,run,pending,completedAt,lastVisitedAt,settledAt,"
+                 " SELECT id,title,run,pending,completedAt,lastVisitedAt,settledAt" + proj_out + ","
                  "max(priority) OVER () AS strongest,sum(priority=2) OVER () AS workingCount FROM states"
                  " ORDER BY (pending OR coalesce(run,'')='waiting') DESC,priority DESC,recent DESC LIMIT 12")
-            return [dict(row) for row in db.execute(q)]
+            rows = [dict(row) for row in db.execute(q, params)]
+            if has_projects:
+                cache = {}
+                for row in rows:
+                    raw_icon = row.pop("_icon", "")
+                    raw_fav = row.pop("_fav", "")
+                    raw_root = row.pop("_root", "")
+                    pid = row.get("projectId") or ""
+                    if not pid:
+                        continue
+                    if pid not in cache:
+                        cache[pid] = _parse_project_icon(raw_icon) or _resolve_favicon(raw_root, raw_fav)
+                    if cache[pid]:
+                        row["projectIcon"] = cache[pid]
+            return rows
         finally:
             db.close()
     except sqlite3.Error:
@@ -353,6 +561,6 @@ def main(args):
 
 
 if __name__ == "__main__":
-    import signal
-    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
+    import _signal
+    _signal.signal(_signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
     main(sys.argv[1:])
