@@ -119,6 +119,7 @@ test("LC_COLLATE preserves Polish letters and numeric order, including date ties
   for (const sort of ["name", "modified", "kind"])
     assert.deepEqual(scan(sort).items.map(e => e.name), names)
   assert.deepEqual(scan("name", 3).items.map(e => e.name), names.slice(0, 3))
+  assert.deepEqual(scan("kind", 3).items.map(e => e.name), names.slice(0, 3))
   env.LC_COLLATE = "no_such_locale"
   assert.deepEqual(scan("name").items.map(e => e.name).filter(s => s.startsWith("zapis")), ["zapis2", "zapis10"])
 })

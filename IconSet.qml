@@ -12,6 +12,7 @@ QtObject {
 
   property var appLibrary: null
   property string iconSet: ""
+  property bool enabled: true
   // Set names for the settings page, "original" included.
   property var sets: []
   property var overrides: Object.create(null)
@@ -70,16 +71,18 @@ QtObject {
   property var drawnRoles: ({})
 
   function redraw() {
+    if (!lib.enabled) return
     if (drawProc.running) { lib.drawAgain = true; return }
     lib.drawing = lib.iconSet
     drawProc.running = true
   }
 
   property bool ready: false
-  onIconSetChanged: if (ready) redraw()
+  onEnabledChanged: if (ready && enabled) redraw()
+  onIconSetChanged: if (ready && enabled) redraw()
   Component.onCompleted: {
     ready = true
-    redraw()
+    if (enabled) redraw()
   }
 
   function refreshSets() {

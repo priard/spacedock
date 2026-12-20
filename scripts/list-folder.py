@@ -30,12 +30,12 @@ def _collate_xfrm():
     loc = _env(b"LC_ALL") or _env(b"LC_COLLATE") or _env(b"LANG")
     if loc in _C_LOCALES:
         return None
-    import locale
+    import _locale
     try:
-        actual = locale.setlocale(locale.LC_COLLATE, "")
-    except locale.Error:
+        actual = _locale.setlocale(_locale.LC_COLLATE, "")
+    except _locale.Error:
         return None
-    return None if actual in _C_LOCALES else locale.strxfrm
+    return None if actual in _C_LOCALES else _locale.strxfrm
 
 
 def _make_xcache(xfrm):
@@ -154,7 +154,64 @@ def encode(result):
     )
 
 
-def listing(folder, sort, limit):
+def _top_by_name(names, indices, limit, xcache):
+    """Return the first `limit` indices in natural-name order using two-stage sort."""
+    n = len(names) if indices is None else len(indices)
+    if n <= 1:
+        return list(range(n)) if indices is None else list(indices)
+    subset = names if indices is None else [names[i] for i in indices]
+    joined = "\0".join(subset)
+    if joined.isascii():
+        lows = joined.lower().split("\0")
+        masks = joined.translate(_D20).split("\0")
+        stage1 = []
+        append = stage1.append
+        if xcache is None:
+            for pos in range(n):
+                s = lows[pos]
+                m = masks[pos]
+                p = m.find("0")
+                if p < 0:
+                    append((s, -1, pos))
+                else:
+                    q = p + 1
+                    mlen = len(m)
+                    while q < mlen and m[q] == "0":
+                        q += 1
+                    append((s[:p], int(s[p:q]), pos))
+        else:
+            for pos in range(n):
+                s = lows[pos]
+                m = masks[pos]
+                p = m.find("0")
+                if p < 0:
+                    append((xcache(s), -1, pos))
+                else:
+                    q = p + 1
+                    mlen = len(m)
+                    while q < mlen and m[q] == "0":
+                        q += 1
+                    append((xcache(s[:p]), int(s[p:q]), pos))
+        stage1.sort()
+        end = min(limit, n)
+        if end < n:
+            c0, c1 = stage1[end - 1][0], stage1[end - 1][1]
+            while end < n and stage1[end][0] == c0 and stage1[end][1] == c1:
+                end += 1
+        head = stage1[:end]
+        if end > 1 and any(head[i][0] == head[i - 1][0] and head[i][1] == head[i - 1][1] for i in range(1, end)):
+            head.sort(key=lambda r: _natural_key(subset[r[2]], xcache))
+        if indices is None:
+            return [r[2] for r in head[:limit]]
+        return [indices[r[2]] for r in head[:limit]]
+    import unicodedata as uni
+    order = sorted(range(n), key=lambda pos: _natural_key(subset[pos], xcache, uni))
+    if indices is None:
+        return order[:limit]
+    return [indices[pos] for pos in order[:limit]]
+
+
+def listing(folder, sort, limit, _encoded=None):
     result = dict(count=0, failed=False, partial=False, items=[])
     if not folder.startswith("/"):
         result["failed"] = True
@@ -166,6 +223,7 @@ def listing(folder, sort, limit):
     by_date = sort not in ("name", "kind")
     created = _birth_time() if sort == "created" else None
     rows = []
+    links = {} if not by_date else None
     names = []
     kinds = [] if sort == "kind" else None
     count = 0
@@ -200,7 +258,9 @@ def listing(folder, sort, limit):
                           else -(st.st_ctime_ns or st.st_mtime_ns))
                     rows.append((ts, entry, link, st))
                 else:
-                    rows.append((entry, link, st))
+                    rows.append(entry)
+                    if link:
+                        links[count] = st
                     names.append(name)
                     if kinds is not None:
                         dot = name.rfind(".")
@@ -243,56 +303,24 @@ def listing(folder, sort, limit):
             cut = order[end - 1][0]
             while end < count and order[end][0] == cut:
                 end += 1
-        head = order[:end]
-        uni = None
-        if any(not names[i].isascii() for _, i in head):
-            import unicodedata as uni
-        head.sort(key=lambda r: (r[0], _natural_key(names[r[1]], xcache, uni)))
-        top = [rows[r[1]] for r in head[:limit]]
+        selected = []
+        pos = 0
+        while pos < end and len(selected) < limit:
+            k = order[pos][0]
+            run_end = pos + 1
+            while run_end < end and order[run_end][0] == k:
+                run_end += 1
+            if run_end - pos == 1:
+                selected.append(order[pos][1])
+            else:
+                group = [order[j][1] for j in range(pos, run_end)]
+                selected.extend(_top_by_name(names, group, limit - len(selected), xcache))
+            pos = run_end
+        top = [(rows[i], i in links, links.get(i)) for i in selected]
     else:
         xcache = _make_xcache(_collate_xfrm())
-        joined = "\0".join(names)
-        if joined.isascii():
-            lows = joined.lower().split("\0")
-            masks = joined.translate(_D20).split("\0")
-            # Coarse monotonic key (prefix, first_num): strictly ordered with
-            # full natural sort, so exact multi-part keys are needed only on ties.
-            stage1 = []
-            append = stage1.append
-            if xcache is None:
-                for i in range(count):
-                    s = lows[i]
-                    m = masks[i]
-                    p = m.find("0")
-                    if p < 0:
-                        append((s, -1, i))
-                    else:
-                        tail = m[p:]
-                        append((s[:p], int(s[p:p + len(tail) - len(tail.lstrip("0"))]), i))
-            else:
-                for i in range(count):
-                    s = lows[i]
-                    m = masks[i]
-                    p = m.find("0")
-                    if p < 0:
-                        append((xcache(s), -1, i))
-                    else:
-                        tail = m[p:]
-                        append((xcache(s[:p]), int(s[p:p + len(tail) - len(tail.lstrip("0"))]), i))
-            stage1.sort()
-            end = min(limit, count)
-            if end < count:
-                c0, c1 = stage1[end - 1][0], stage1[end - 1][1]
-                while end < count and stage1[end][0] == c0 and stage1[end][1] == c1:
-                    end += 1
-            head = stage1[:end]
-            if end > 1 and any(head[i][0] == head[i - 1][0] and head[i][1] == head[i - 1][1] for i in range(1, end)):
-                head.sort(key=lambda r: _natural_key(names[r[2]], xcache))
-            top = [rows[r[2]] for r in head[:limit]]
-        else:
-            import unicodedata as uni
-            order = sorted(range(count), key=lambda i: _natural_key(names[i], xcache, uni))
-            top = [rows[i] for i in order[:limit]]
+        selected = _top_by_name(names, None, limit, xcache)
+        top = [(rows[i], i in links, links.get(i)) for i in selected]
 
     sha256 = None
     thumb_fn = None
@@ -326,14 +354,24 @@ def listing(folder, sort, limit):
                 thumb = thumb_fn(path, st, key)
                 if thumb:
                     item["thumb"] = thumb
-        remaining -= len(_encode_item(item)) + 1
+        raw = _encode_item(item)
+        remaining -= len(raw) + 1
         if remaining < 0:
             result["partial"] = True
             break
         items.append(item)
+        if _encoded is not None:
+            _encoded.append(raw)
     return result
 
 
 if __name__ == "__main__":
     folder, sort, limit = sys.argv[1:]
-    sys.stdout.write(encode(listing(folder, sort, 3 if limit == "3" else 120)) + "\n")
+    encoded = []
+    res = listing(folder, sort, 3 if limit == "3" else 120, encoded)
+    sys.stdout.write(
+        '{"count":' + str(res["count"])
+        + ',"failed":' + ("true" if res["failed"] else "false")
+        + ',"partial":' + ("true" if res["partial"] else "false")
+        + ',"items":[' + ",".join(encoded) + "]}\n"
+    )

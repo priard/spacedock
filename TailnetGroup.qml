@@ -53,6 +53,7 @@ Item {
 
   // The Tailscale mark: a 3×3 grid of dots, the inactive ones faded.
   Item {
+    id: markBox
     width: group.dockWindow.slotSize
     height: group.dockWindow.slotSize
     enabled: group.collapsed
@@ -61,17 +62,17 @@ Item {
     readonly property string art: group.dock.glyphSource("tailscale")
     // The icon set's Tailscale icon in the theme's colours, where the set has one.
     SmoothIcon {
-      visible: parent.art !== ""
+      visible: markBox.art !== ""
       anchors.centerIn: parent
       width: group.dockWindow.iconSize
       height: width
       sourceSize: Qt.size(width * 2, height * 2)
-      source: parent.art
+      source: markBox.art
       scale: mark.scale
     }
     Grid {
       id: mark
-      visible: parent.art === ""
+      visible: markBox.art === ""
       readonly property int dot: Math.round(group.dockWindow.iconSize * 0.22)
       anchors.centerIn: parent
       columns: 3
@@ -79,7 +80,7 @@ Item {
       scale: markMouse.containsMouse ? 1.15 : 1
       Behavior on scale { NumberAnimation { duration: group.dock.duration(120); easing.type: Easing.OutCubic } }
       Repeater {
-        model: [0.24, 0.24, 0.24, 1, 1, 1, 0.24, 1, 0.24]
+        model: markBox.art === "" ? [0.24, 0.24, 0.24, 1, 1, 1, 0.24, 1, 0.24] : 0
         delegate: Rectangle {
           required property real modelData
           width: mark.dot
@@ -133,17 +134,17 @@ Item {
     }
 
     // As behind an app: the glow on hover and under a drop it takes.
-    Rectangle {
+    Loader {
+      active: device.dropOk || (device.hovered && device.hoverStyle === "glow")
       anchors.centerIn: parent
-      width: group.dockWindow.iconSize * 1.2
-      height: width
-      radius: width / 2
-      color: group.dock.ink.accent
-      opacity: device.dropOk ? 0.35 : device.hovered && device.hoverStyle === "glow" ? 0.28 : 0
-      visible: opacity > 0
-      scale: device.dropOk || (device.hovered && device.hoverStyle === "glow") ? 1 : 0.8
-      Behavior on scale { NumberAnimation { duration: group.dock.duration(160); easing.type: Easing.OutCubic } }
-      Behavior on opacity { NumberAnimation { duration: group.dock.duration(160) } }
+      sourceComponent: Rectangle {
+        anchors.centerIn: parent
+        width: group.dockWindow.iconSize * 1.2
+        height: width
+        radius: width / 2
+        color: group.dock.ink.accent
+        opacity: device.dropOk ? 0.35 : 0.28
+      }
     }
 
     SmoothIcon {

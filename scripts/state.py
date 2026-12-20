@@ -11,8 +11,7 @@ except ImportError:
 import _stat
 import fcntl
 import json
-import math
-import os
+import posix as os
 import sys
 import time
 
@@ -29,8 +28,20 @@ _HEX = frozenset("0123456789abcdef")
 _REQ_CHARS = _HEX | frozenset("-")
 
 
+def _env(name):
+    os_mod = sys.modules.get("os")
+    if os_mod is not None:
+        return os_mod.environ.get(name)
+    val = os.environ.get(name.encode())
+    return val.decode("utf-8", "surrogateescape") if val is not None else None
+
+
 def _home():
-    return os.environ.get("HOME") or os.path.expanduser("~")
+    home = _env("HOME")
+    if home:
+        return home
+    import os as std_os
+    return std_os.path.expanduser("~")
 
 
 def _token():
@@ -140,6 +151,7 @@ def validate(value, depth=0):
         for child in value:
             validate(child, depth + 1)
     elif isinstance(value, float):
+        import math
         require(math.isfinite(value))
     elif isinstance(value, str):
         require(len(value) <= 4096 and "\x00" not in value)
@@ -177,11 +189,11 @@ def check_ids(ids):
 
 
 def check_request_id(value):
-    require(isinstance(value, str) and 1 <= len(value) <= 64 and set(value) <= _REQ_CHARS)
+    require(isinstance(value, str) and 1 <= len(value) <= 64 and _REQ_CHARS.issuperset(value))
 
 
 def check_hex(value):
-    require(isinstance(value, str) and len(value) == 32 and set(value) <= _HEX)
+    require(isinstance(value, str) and len(value) == 32 and _HEX.issuperset(value))
 
 
 def encode_config(data):
@@ -189,7 +201,7 @@ def encode_config(data):
 
 
 def state_root():
-    return os.environ.get("XDG_STATE_HOME") or _home() + "/.local/state"
+    return _env("XDG_STATE_HOME") or _home() + "/.local/state"
 
 
 def check_guests(fds, ids):
@@ -282,7 +294,7 @@ def stage(fd, files, before, updates, ids, token, save_id=None, move_id=None):
         for dest in {dest for dest, _ in created}:
             os.fsync(dest)
         job = dict(ids=ids, token=token, entries=entries,
-                   session=None if save_id else os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
+                   session=None if save_id else _env("HYPRLAND_INSTANCE_SIGNATURE"))
         if save_id:
             job["saveId"] = save_id
         if move_id:
@@ -433,7 +445,7 @@ def revoke(fd, prefix, job):
     # Either we remove .ready or Lua claims it. Once claimed, wait for
     # the compositor's result unless that instance has gone away.
     remove(fd, prefix + ".ready")
-    session = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    session = _env("HYPRLAND_INSTANCE_SIGNATURE")
     restarted = session and job["session"] and session != job["session"]
     if os.access(prefix + ".running", os.F_OK, dir_fd=fd, follow_symlinks=False):
         if not restarted:
@@ -486,7 +498,7 @@ def sync_layouts(fds, fd, job):
 
     # Persist the final move outcome before issuing a separately revocable
     # ticket. A retry must never restore files, merge pins or move ids again.
-    job.update(sync=_token(), session=os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
+    job.update(sync=_token(), session=_env("HYPRLAND_INSTANCE_SIGNATURE"))
     publish_journal(fd, job)
     os.fsync(fd)
     prefix = ".spacedock-" + job["sync"] + ".sync"
@@ -641,7 +653,7 @@ def process(request):
             try:
                 last = json.loads(receipt[2]) if receipt else {}
                 writer = last["saveId"]
-                confirmed = (isinstance(writer, str) and 1 <= len(writer) <= 64 and set(writer) <= _REQ_CHARS
+                confirmed = (isinstance(writer, str) and 1 <= len(writer) <= 64 and _REQ_CHARS.issuperset(writer)
                              and (save_id is None or writer == save_id) and last["entries"][CONFIG][1] == rev)
             except (KeyError, IndexError, TypeError, ValueError):
                 confirmed = False

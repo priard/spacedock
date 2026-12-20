@@ -23,9 +23,18 @@ Item {
   readonly property int total: listing ? listing.count : 0
   readonly property bool partial: !!listing && listing.partial
   // The card has room for errors, an empty state and partial-scan notices.
+  readonly property int fanIcon: Math.round(dockWindow.iconSize * 1.15)
+  readonly property int fanStep: Math.round(fanIcon * 1.12)
+  readonly property int fanShown: Math.min(Model.FAN_MAX, total)
+  readonly property int fanLabelMax: Math.round(fontSize * 16)
+  readonly property int fanCurve: Math.round(fanIcon * 0.9)
+  readonly property real fanAnchorX: fanLabelMax + Style.spacing.md + fanIcon / 2
+  readonly property real fanWidth: fanAnchorX + fanIcon / 2 + fanCurve + Style.spacing.md
+  // Include the rise of the file-manager pill rotated by six degrees.
+  readonly property real fanHeight: (fanShown + 1) * fanStep + Math.ceil(fanAnchorX * Math.sin(Math.PI / 30))
   readonly property string view: {
     const preferred = folder ? Model.folderView(folder.view, total, nested || partial || !total) : "grid"
-    if (preferred === "fan" && (fan.height > roomHeight || fan.width > roomWidth)) return "grid"
+    if (preferred === "fan" && (fanHeight > roomHeight || fanWidth > roomWidth)) return "grid"
     return preferred
   }
 
@@ -72,15 +81,17 @@ Item {
 
   // Where the folder icon's centre falls, from the left edge: the dock
   // window lines it up with the icon.
-  readonly property real anchorX: view === "fan" ? fan.anchorX : width / 2
+  readonly property real anchorX: view === "fan" ? fanAnchorX : width / 2
 
   visible: !!folderItem
-  width: view === "fan" ? fan.width : card.width
-  height: view === "fan" ? fan.height : card.height
+  width: view === "fan" ? fanWidth : card.width
+  height: view === "fan" ? fanHeight : card.height
 
   readonly property int fontSize: Math.round(dockWindow.iconSize * 0.34)
   readonly property color text: Commons.Color.popups.text
   readonly property color muted: Util.alpha(Commons.Color.popups.text, 0.6)
+  readonly property var emptyMime: ({})
+  readonly property size dragIconSize: Qt.size(dockWindow.iconSize, dockWindow.iconSize)
 
   // The file under the pointer, for Quick Look; and the file shown there.
   property var hoveredEntry: null
@@ -90,9 +101,19 @@ Item {
   // Replacing a JS array resets both views to the top. Keep their delegates
   // and pointer state for cache-only updates. Images read the latest scan.
   property var rows: []
+  property var liveEntries: []
   onEntriesChanged: {
-    if (Model.sameFolderRows(rows, entries)) return
-    rows = entries
+    if (Model.sameFolderRows(rows, entries)) {
+      liveEntries = entries
+      return
+    }
+    if (!entries.length) {
+      rows = entries
+      liveEntries = entries
+    } else {
+      liveEntries = entries
+      rows = entries
+    }
     hoveredEntry = null
     if (lookEntry) {
       const updated = entries.find(function(e) { return e.path === pop.lookEntry.path })
@@ -168,33 +189,26 @@ Item {
     id: fan
     visible: pop.view === "fan"
     enabled: !pop.loading
-    readonly property int icon: Math.round(pop.dockWindow.iconSize * 1.15)
-    readonly property int step: Math.round(icon * 1.12)
-    readonly property int shown: Math.min(Model.FAN_MAX, pop.total)
-    readonly property int labelMax: Math.round(pop.fontSize * 16)
-    readonly property int curve: Math.round(icon * 0.9)
-    readonly property real anchorX: labelMax + Style.spacing.md + icon / 2
-    width: anchorX + icon / 2 + curve + Style.spacing.md
-    // Include the rise of the file-manager pill rotated by six degrees.
-    height: (shown + 1) * step + Math.ceil(anchorX * Math.sin(Math.PI / 30))
+    width: pop.fanWidth
+    height: pop.fanHeight
 
     Repeater {
-      model: fan.visible ? pop.loading ? 1 : fan.shown + 1 : 0
+      model: fan.visible ? (pop.loading ? 1 : pop.fanShown + 1) : 0
       delegate: Item {
         id: blade
         required property int index
         // The last blade is the way into the file manager.
-        readonly property bool more: index === fan.shown
+        readonly property bool more: index === pop.fanShown
         readonly property var entry: more || pop.loading ? null : pop.rows[index]
-        readonly property real t: (index + 1) / (fan.shown + 1)
+        readonly property real t: (index + 1) / (pop.fanShown + 1)
         width: fan.width
-        height: fan.step
-        y: fan.height - (index + 1) * fan.step * pop.grow
+        height: pop.fanStep
+        y: fan.height - (index + 1) * pop.fanStep * pop.grow
         opacity: pop.grow
 
         Row {
           id: bladeRow
-          x: fan.anchorX + fan.icon / 2 + fan.curve * blade.t * blade.t - width
+          x: pop.fanAnchorX + pop.fanIcon / 2 + pop.fanCurve * blade.t * blade.t - width
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.spacing.md
           rotation: blade.t * 6
@@ -203,7 +217,7 @@ Item {
 
           Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(fan.labelMax, bladeName.implicitWidth + Style.spacing.lg * 2)
+            width: Math.min(pop.fanLabelMax, bladeName.implicitWidth + Style.spacing.lg * 2)
             height: bladeName.implicitHeight + Style.spacing.sm * 2
             radius: Style.cornerRadius > 0 ? height / 2 : 0
             color: bladeMouse.containsMouse ? Commons.Color.menu.selectedBackground : Commons.Color.popups.background
@@ -213,7 +227,7 @@ Item {
               id: bladeName
               textFormat: Text.PlainText
               anchors.centerIn: parent
-              width: Math.min(implicitWidth, fan.labelMax - Style.spacing.lg * 2)
+              width: Math.min(implicitWidth, pop.fanLabelMax - Style.spacing.lg * 2)
               elide: Text.ElideMiddle
               text: pop.loading ? pop.dock.t("folder.loading")
                 : blade.more ? pop.dock.t("folder.openIn", pop.folder ? pop.folder.name : "") : blade.entry ? Model.fileLabel(blade.entry.name) : ""
@@ -222,13 +236,13 @@ Item {
             }
           }
           Item {
-            width: fan.icon
-            height: fan.icon
+            width: pop.fanIcon
+            height: pop.fanIcon
             FileThumb {
               id: bladeIcon
               anchors.fill: parent
               visible: !blade.more
-              entry: blade.entry ? pop.entries[blade.index] || blade.entry : null
+              entry: blade.entry ? pop.liveEntries[blade.index] || blade.entry : null
               dock: pop.dock
               cache: false
               scale: bladeMouse.containsMouse ? 1.08 : 1
@@ -240,7 +254,7 @@ Item {
               visible: blade.more
               text: "↗"
               color: Commons.Color.accent
-              font.pixelSize: Math.round(fan.icon * 0.5)
+              font.pixelSize: Math.round(pop.fanIcon * 0.5)
             }
           }
         }
@@ -255,9 +269,9 @@ Item {
           onClicked: blade.more ? pop.openFolder() : pop.open(blade.entry)
           Drag.dragType: Drag.Automatic
           Drag.supportedActions: Qt.CopyAction
-          Drag.mimeData: (bladeMouse.pressed || bladeDrag.active) && blade.entry ? ({ "text/uri-list": Model.fileUrl(blade.entry.path) + "\r\n" }) : ({})
+          Drag.mimeData: (bladeMouse.pressed || bladeDrag.active) && blade.entry ? ({ "text/uri-list": Model.fileUrl(blade.entry.path) + "\r\n" }) : pop.emptyMime
           Drag.imageSource: (bladeMouse.pressed || bladeDrag.active) && bladeIcon.entry ? pop.dock.fileIconSource(bladeIcon.entry) : ""
-          Drag.imageSourceSize: Qt.size(fan.icon, fan.icon)
+          Drag.imageSourceSize: Qt.size(pop.fanIcon, pop.fanIcon)
           Drag.active: bladeDrag.active && !!blade.entry
           Drag.onDragFinished: pop.dragEnded()
           DragOut { id: bladeDrag; enabled: !blade.more }
@@ -280,6 +294,12 @@ Item {
     readonly property int cell: Math.max(1, Math.min(Math.round(pop.dockWindow.iconSize * 2.5), Math.floor(pop.roomWidth) - pad * 2))
     readonly property int cellH: Math.round(cell * 1.08)
     readonly property int rowH: Math.round(pop.dockWindow.iconSize * 0.95)
+    readonly property real cellRadius: Model.corner(Style.cornerRadius, 8)
+    readonly property int cellIconSize: Math.round(pop.dockWindow.iconSize * 1.4)
+    readonly property size cellThumbSize: Qt.size(Math.min(128, Math.ceil(cellIconSize * 2)), Math.min(128, Math.ceil(cellIconSize * 2)))
+    readonly property int cellFontSize: Math.round(pop.fontSize * 0.9)
+    readonly property real rowRadius: Model.corner(Style.cornerRadius, 6)
+    readonly property int rowIconSize: Math.round(rowH * 0.75)
     // Prefer at least four columns, but only when they fit on the display.
     readonly property real maxW: Math.min(pop.roomWidth, 1600, Math.max(pop.dockWindow.width * 0.62, cell * 4 + pad * 2))
     // Room for the views: what is left of half the screen after the frame.
@@ -438,17 +458,18 @@ Item {
         required property var modelData
         width: card.cell
         height: card.cellH
-        radius: Model.corner(Style.cornerRadius, 8)
+        radius: card.cellRadius
         color: cellMouse.containsMouse ? Style.hoverFill : "transparent"
         FileThumb {
           id: cellIcon
-          entry: pop.entries[cellBox.index] || cellBox.modelData
+          entry: pop.liveEntries[cellBox.index] || cellBox.modelData
           dock: pop.dock
           cache: false
           anchors.horizontalCenter: parent.horizontalCenter
           y: Style.spacing.sm
-          width: Math.round(pop.dockWindow.iconSize * 1.4)
-          height: width
+          width: card.cellIconSize
+          height: card.cellIconSize
+          sourceSize: card.cellThumbSize
         }
         Text {
           textFormat: Text.PlainText
@@ -462,7 +483,7 @@ Item {
           elide: Text.ElideRight
           text: Model.fileLabel(cellBox.modelData.name)
           color: pop.text
-          font.pixelSize: Math.round(pop.fontSize * 0.9)
+          font.pixelSize: card.cellFontSize
         }
         MouseArea {
           id: cellMouse
@@ -473,9 +494,9 @@ Item {
           onClicked: pop.open(cellBox.modelData)
           Drag.dragType: Drag.Automatic
           Drag.supportedActions: Qt.CopyAction
-          Drag.mimeData: cellMouse.pressed || cellDrag.active ? ({ "text/uri-list": Model.fileUrl(cellBox.modelData.path) + "\r\n" }) : ({})
+          Drag.mimeData: cellMouse.pressed || cellDrag.active ? ({ "text/uri-list": Model.fileUrl(cellBox.modelData.path) + "\r\n" }) : pop.emptyMime
           Drag.imageSource: cellMouse.pressed || cellDrag.active ? pop.dock.fileIconSource(cellIcon.entry) : ""
-          Drag.imageSourceSize: Qt.size(pop.dockWindow.iconSize, pop.dockWindow.iconSize)
+          Drag.imageSourceSize: pop.dragIconSize
           Drag.active: cellDrag.active
           Drag.onDragFinished: pop.dragEnded()
           DragOut { id: cellDrag }
@@ -500,17 +521,17 @@ Item {
         required property var modelData
         width: listView.width
         height: card.rowH
-        radius: Model.corner(Style.cornerRadius, 6)
+        radius: card.rowRadius
         color: rowMouse.containsMouse ? Commons.Color.menu.selectedBackground : "transparent"
         FileThumb {
           id: rowIcon
-          entry: pop.entries[rowBox.index] || rowBox.modelData
+          entry: pop.liveEntries[rowBox.index] || rowBox.modelData
           dock: pop.dock
           cache: false
           x: Style.spacing.sm
           anchors.verticalCenter: parent.verticalCenter
-          width: Math.round(card.rowH * 0.75)
-          height: width
+          width: card.rowIconSize
+          height: card.rowIconSize
           sourceSize.width: 64
           sourceSize.height: 64
         }
@@ -535,9 +556,9 @@ Item {
           onClicked: pop.open(rowBox.modelData)
           Drag.dragType: Drag.Automatic
           Drag.supportedActions: Qt.CopyAction
-          Drag.mimeData: rowMouse.pressed || rowDrag.active ? ({ "text/uri-list": Model.fileUrl(rowBox.modelData.path) + "\r\n" }) : ({})
+          Drag.mimeData: rowMouse.pressed || rowDrag.active ? ({ "text/uri-list": Model.fileUrl(rowBox.modelData.path) + "\r\n" }) : pop.emptyMime
           Drag.imageSource: rowMouse.pressed || rowDrag.active ? pop.dock.fileIconSource(rowIcon.entry) : ""
-          Drag.imageSourceSize: Qt.size(pop.dockWindow.iconSize, pop.dockWindow.iconSize)
+          Drag.imageSourceSize: pop.dragIconSize
           Drag.active: rowDrag.active
           Drag.onDragFinished: pop.dragEnded()
           DragOut { id: rowDrag }

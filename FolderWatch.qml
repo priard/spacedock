@@ -10,9 +10,11 @@ Item {
   required property var directories
   required property string stateDir
   required property string layoutDir
-  property var active: null
+  property bool active: true
+  property var currentObserver: null
   property var starting: null
   property bool ready: false
+  property bool fallback: false
   property var missing: []
   property var invalidated: []
   property bool interrupted: false
@@ -20,11 +22,13 @@ Item {
   signal installed(string directory, bool replaced)
 
   readonly property string signature: JSON.stringify(directories)
-  onSignatureChanged: restart()
-  Component.onCompleted: restart()
+  onActiveChanged: if (active) restart()
+  onSignatureChanged: if (active) restart()
+  Component.onCompleted: if (active) restart()
 
   function restart(path) {
     if (path && !invalidated.includes(path)) invalidated.push(path)
+    if (!active) return
     ready = false
     if (starting) {
       starting.cancel()
@@ -35,9 +39,10 @@ Item {
   }
 
   function activate(job) {
-    const previous = active
-    active = job
+    const previous = currentObserver
+    currentObserver = job
     starting = null
+    fallback = false
     missing = job.plan.missing.map(i => job.paths[i])
     const changedPaths = invalidated
     const reconcile = interrupted
@@ -57,11 +62,12 @@ Item {
   function failed(job) {
     // A gap without an active observer can hide any edit, including an
     // in-place launcher or layout write that leaves the directory unchanged.
-    if (active === job) active = null
-    if (!active) interrupted = true
+    if (currentObserver === job) currentObserver = null
+    if (!currentObserver) interrupted = true
     if (starting === job) starting = null
     job.cancel()
     ready = false
+    fallback = true
     if (!starting && !start.running) retry.restart()
   }
 
@@ -69,7 +75,7 @@ Item {
     id: start
     interval: 150
     onTriggered: {
-      watch.starting = watch.active === first ? second : first
+      watch.starting = watch.currentObserver === first ? second : first
       watch.starting.begin()
     }
   }
