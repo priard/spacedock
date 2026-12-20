@@ -1,0 +1,12 @@
+{
+  "type": "compare",
+  "label": "Layouts",
+  "title": "10 workspaces, 3 setups",
+  "active": 5,
+  "apps": [["firefox", "folio"], ["obsidian"], ["nvim", "foot"], ["chromium"], ["t3code", "omaview", "omarchy-terminal"], ["omarchy-discord", "slack"], ["omarchy-spotify"], ["mpv", "imv"], ["google-chrome"], ["signal-desktop"]],
+  "rows": [
+    { "label": "Relaxed", "density": "relaxed", "size": 42 },
+    { "label": "Compact", "density": "compact", "size": 36 },
+    { "label": "Extra compact", "density": "dense", "size": 24, "foldSingle": true }
+  ]
+}

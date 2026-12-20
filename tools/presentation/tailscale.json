@@ -1,0 +1,18 @@
+{
+  "type": "tailscale",
+  "label": "Tailscale",
+  "active": 1,
+  "apps": [["firefox", "folio"], ["omarchy-terminal"], ["omarchy-spotify"]],
+  "size": 43,
+  "cues": [
+    [0, "Drag a file", "to Tailscale."],
+    [2.28, "Your online", "devices appear."],
+    [3.42, "Drop it on", "your Mac.", true],
+    [4.52, "Taildrop sends", "Launch.png."],
+    [6.5, "Drag a folder", "the same way."],
+    [9.13, "Drop it on", "your phone.", true],
+    [11.02, "Folders arrive", "as ZIP files."],
+    [12.25, "Drag a file", "to Tailscale."]
+  ],
+  "alt": "Spacedock demo. Dragging Launch.png over the Tailscale icon reveals three online devices. Dropping the image on the Mac sends it via Taildrop. A second drag sends the Orbit folder to an Android phone as Orbit.zip."
+}

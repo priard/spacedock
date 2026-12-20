@@ -1,0 +1,9 @@
+{
+  "type": "cover",
+  "label": "Omarchy",
+  "title": "Your apps,",
+  "accent": "by workspace.",
+  "active": 2,
+  "apps": [["firefox", "folio"], ["omarchy-terminal", "t3code"], ["omaview"], ["omarchy-discord", "obsidian"], ["omarchy-spotify"]],
+  "size": 53
+}

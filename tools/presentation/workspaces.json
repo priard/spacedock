@@ -1,0 +1,17 @@
+{
+  "type": "workspaces",
+  "label": "Workspaces",
+  "active": 1,
+  "apps": [["firefox", "folio", "omarchy-terminal", "t3code"], ["obsidian"], ["omaview", "omaview"], ["omarchy-spotify"], []],
+  "size": 49,
+  "cues": [
+    [0, "Hover for a", "live preview."],
+    [2.26, "One app.", "Two windows."],
+    [4.23, "Drag its icon", "to workspace 5.", false, 307],
+    [6.48, "Both windows", "move with it.", false, 270],
+    [8.36, "Click a window", "to switch.", true, 270],
+    [9.86, "Now you’re on", "workspace 5.", false, 305],
+    [11.42, "Hover for a", "live preview."]
+  ],
+  "alt": "Hovering over workspace 3 in Spacedock shows two open windows, Launch.png and Rings.mp4. Dragging the app icon to workspace 5 moves both windows. The preview on workspace 5 shows the same pair. Clicking Launch.png switches to that workspace."
+}
