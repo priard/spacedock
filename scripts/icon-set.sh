@@ -57,7 +57,7 @@ fi
 SET=$MODE
 if [[ $MODE == own || $MODE == follow ]]; then
   SET=""
-  [[ -r $CURRENT/icons.name ]] && IFS= read -r SET < "$CURRENT/icons.name"
+  [[ -r $CURRENT/icons.name ]] && IFS= read -r -n 256 SET < "$CURRENT/icons.name"
   # No desktop set: nothing of the dock's own to draw.
   [[ $SET =~ ^[a-z0-9_][a-z0-9._+-]*$ ]] || exit 0
   OUT="${XDG_CACHE_HOME:-$HOME/.cache}/spacedock/icons/own"
@@ -72,7 +72,9 @@ else
 fi
 
 umask 077
-mkdir -p "${OUT%/*}" || exit 1
+for directory in "${OUT%/icons/*}" "${OUT%/*}"; do
+  [[ ! -L $directory ]] && mkdir -p -- "$directory" && [[ -O $directory ]] || exit 1
+done
 [[ ! -L $OUT && ( ! -e $OUT || -d $OUT ) ]] || exit 1
 stage=$(mktemp -d "${OUT%/*}/.stage.XXXXXX") || exit 1
 src=""

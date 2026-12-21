@@ -105,14 +105,51 @@ def cached_thumbnail(path, st, key, tiers=THUMB_TIERS, check_local=True):
     return ""
 
 
+def enter_private_dir(path):
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        st = os.fstat(fd)
+        if st.st_uid != os.getuid() or st.st_mode & 0o022:
+            raise OSError("Unsafe cache directory")
+        changed = stat.S_IMODE(st.st_mode) != 0o700
+        if changed:
+            os.fchmod(fd, 0o700)
+        os.fchdir(fd)
+        return changed
+    finally:
+        os.close(fd)
+
+
+def protect_thumbnails():
+    import re
+    with os.scandir(".") as entries:
+        for entry in entries:
+            if not re.fullmatch(r"(?:look-)?[a-f0-9]{32}\.(?:png|fail)|\.tmp-[\w-]+\.png|\.pruned", entry.name):
+                continue
+            try:
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+                fd = safe_open(entry.name, os.O_RDONLY)
+                try:
+                    st = os.fstat(fd)
+                    if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1 and st.st_mode & 0o077:
+                        os.fchmod(fd, 0o600)
+                finally:
+                    os.close(fd)
+            except OSError:
+                continue
+
+
 def prepare_cache():
     os.umask(0o077)
-    for path in (os.path.dirname(THUMBS), THUMBS):
-        os.makedirs(path, mode=0o700, exist_ok=True)
-        st = os.lstat(path)
-        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
-            raise OSError("Unsafe thumbnail directory")
-    os.chdir(THUMBS)
+    os.makedirs(CACHE, mode=0o700, exist_ok=True)
+    enter_private_dir(os.path.dirname(THUMBS))
+    if enter_private_dir("thumbs"):
+        protect_thumbnails()
 
     # Amortize cleanup. Larger Quick Look images only stay for a day.
     now = time.time()

@@ -7,8 +7,17 @@ import sys
 
 
 def table(key, *command):
-    result = subprocess.run(command, capture_output=True, check=True, timeout=8)
-    return json.loads(result.stdout)[key]
+    limit = 4 * 1024 * 1024
+    with subprocess.Popen(["/usr/bin/timeout", "-k", "1", "8", *command],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        data = proc.stdout.read(limit + 1)
+        proc.stdout.close()
+        if proc.wait() or len(data) > limit:
+            raise ValueError("Incomplete device inventory")
+    rows = json.loads(data)[key]
+    if not isinstance(rows, list) or len(rows) > 4096 or not all(isinstance(r, dict) for r in rows):
+        raise ValueError("Invalid device inventory")
+    return rows
 
 
 def discover():
@@ -16,11 +25,14 @@ def discover():
                     "PATH,PKNAME,TYPE,LABEL,MOUNTPOINT,HOTPLUG,DISK-SEQ,MAJ:MIN")
     if any(row.get("hotplug") for row in devices):
         mounts = table("filesystems", "findmnt", "-J", "-l", "-v", "-o", "ID,MAJ:MIN,SOURCE,TARGET")
+        by_target = {}
+        for mount in mounts:
+            by_target.setdefault(mount.get("target"), []).append(mount)
         for device in devices:
             target = device.get("mountpoint")
             if not target or not target.startswith("/"):
                 continue
-            rows = [m for m in mounts if m.get("target") == target]
+            rows = by_target.get(target, [])
             if len(rows) == 1:
                 mount = rows[0]
                 number = mount["maj:min"]
@@ -59,7 +71,10 @@ def verify(fd, target, dev, disk, sequence, mount_id):
 if __name__ == "__main__":
     try:
         if len(sys.argv) == 1:
-            print(json.dumps({"blockdevices": discover()}))
+            output = json.dumps({"blockdevices": discover()})
+            if len(output) > 4 * 1024 * 1024:
+                sys.exit(1)
+            print(output)
         elif not verify(*sys.argv[1:]):
             sys.exit(1)
     except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError):

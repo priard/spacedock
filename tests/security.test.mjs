@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
+import { chmodSync, statSync, unlinkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -62,6 +62,19 @@ test("wallpaper limits and a stalled decoder leave the theme fallback and cache 
   wallpaper(16)
   assert.equal(sample(), "80 80 80\n")
   const previous = readFileSync(cache, "utf8")
+  assert.equal(statSync(cache).mode & 0o777, 0o600)
+  assert.equal(statSync(join(dir, "spacedock")).mode & 0o777, 0o700)
+  assert.match(previous, /^[a-f0-9]{64}\n80 80 80\n$/)
+  const outside = join(dir, "keep")
+  writeFileSync(outside, "unrelated")
+  unlinkSync(cache)
+  symlinkSync(outside, cache)
+  assert.equal(sample(), "80 80 80\n")
+  assert.equal(readFileSync(outside, "utf8"), "unrelated")
+  assert.equal(readFileSync(cache, "utf8"), previous)
+  truncateSync(cache, 512 * 1024 * 1024)
+  assert.equal(sample(), "80 80 80\n")
+  assert.equal(readFileSync(cache, "utf8"), previous)
   wallpaper(8193)
   assert.equal(sample(), "")
   assert.equal(readFileSync(cache, "utf8"), previous)
@@ -191,4 +204,36 @@ SmoothIcon {
     cwd: dir, timeout: 5000, env: { HOME: dir, XDG_RUNTIME_DIR: dir, QT_QPA_PLATFORM: "offscreen" }
   })
   assert.equal(result.status, 0, String(result.stderr))
+})
+
+
+test("old thumbnail permissions are repaired without following links", t => {
+  const dir = mkdtempSync(join(tmpdir(), "sd-private-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const cache = join(dir, "spacedock/thumbs")
+  mkdirSync(cache, { recursive: true })
+  chmodSync(cache, 0o755)
+  const owned = join(cache, "a".repeat(32) + ".png")
+  const outside = join(dir, "keep")
+  for (const file of [owned, outside]) { writeFileSync(file, "x"); chmodSync(file, 0o644) }
+  symlinkSync(outside, join(cache, "b".repeat(32) + ".png"))
+  const result = spawnSync("/usr/bin/python3", ["-BIS", "scripts/previews.py", "thumbs", dir,
+    "missing", "a".repeat(32), "image"], { cwd: root, env: { HOME: dir, XDG_CACHE_HOME: dir } })
+  assert.equal(result.status, 0, String(result.stderr))
+  assert.equal(statSync(cache).mode & 0o777, 0o700)
+  assert.equal(statSync(owned).mode & 0o777, 0o600)
+  assert.equal(statSync(outside).mode & 0o777, 0o644)
+})
+
+test("oversized drive inventories fail without forwarding partial JSON", t => {
+  const dir = mkdtempSync(join(tmpdir(), "sd-drives-limit-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const cmd of ["/usr/bin/head -c 5000000 /dev/zero", "echo '" + JSON.stringify({blockdevices: Array(4097).fill({})}) + "'"]) {
+    writeFileSync(join(dir, "lsblk"), "#!/bin/sh\n" + cmd, { mode: 0o700 })
+    const result = spawnSync("/usr/bin/python3", ["-BIS", "scripts/drives.py"], {
+      cwd: root, env: { HOME: dir, PATH: dir }, timeout: 5000
+    })
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout.length, 0)
+  }
 })

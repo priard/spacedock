@@ -95,4 +95,16 @@ def metadata(key):
 
 if __name__ == "__main__":
     keys = json.loads(sys.stdin.buffer.readline(256 * 1024))
-    print(json.dumps({key: metadata(key) for key in keys if key and "/" not in key}))
+    if not isinstance(keys, list) or len(keys) > 4096:
+        sys.exit(1)
+    result = {}
+    remaining = 4 * 1024 * 1024
+    for key in keys:
+        if not isinstance(key, str) or not key or "/" in key or len(key) > 255:
+            continue
+        row = metadata(key)
+        remaining -= len(json.dumps({key: row}))
+        if remaining < 0:
+            sys.exit(1)
+        result[key] = row
+    print(json.dumps(result))
