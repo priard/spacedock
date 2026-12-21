@@ -19,44 +19,51 @@ Omarchy dock plugin (Quickshell / QML), loaded live from
 
 ## Releasing Spacedock
 
-When asked to release Spacedock, include a cover as part of the task.
-Generate it locally. A request to prepare a release or preview a cover
-stops before pushing tags or publishing anything.
+**Patch releases** (`vX.Y.Z` with `Z > 0`, such as `v0.15.1`) open directly
+with the fixes. Skip the cover comment, image generation and upload.
+**Major and minor releases** (`vX.Y.0`) include a locally generated cover.
+A request to prepare a release or preview a cover stops before pushing
+tags or publishing anything.
 
 1. Review the changes since the previous release. Match the version in
    `manifest.json`, the dated `CHANGELOG.md` heading and the `vX.Y.Z` tag.
-   Choose two or three short English highlights yourself from the changes
-   users will notice. One is enough for a single fix. Write one line
+   Run the tests from the repository root before committing and tagging.
+
+   ```sh
+   tag="v$(jq -r .version manifest.json)"
+   node --test tests/
+   uv run --with pillow python -m unittest tests/release_cover_test.py
+   ```
+
+2. **For major and minor releases only**, choose two or three short English
+   highlights yourself from the changes users will notice. Write one line
    directly under the new heading, with at most 28 characters per point.
 
    ```md
    <!-- cover: Choose any screen edge | Minimize to the dock | Restore on any workspace -->
    ```
 
-2. Before committing and tagging, run the tests and preview the cover from
-   the repository root. Inspect the PNG at the printed path. Check the
-   version and readability at phone width. Shorten any text that does
-   not fit and render again. Include the cover line in the release commit.
+   Preview the PNG at the printed path before committing. Check the version
+   and readability at phone width. Shorten any text that does not fit and
+   render again. Include the cover line in the release commit.
 
    ```sh
-   tag="v$(jq -r .version manifest.json)"
-   node --test tests/
-   uv run --with pillow python -m unittest tests/release_cover_test.py
    uv run tools/presentation/release_cover.py "$tag"
    ```
 
 3. When publishing, push the release commit and tag and create the GitHub
    release with its English notes. Leave out the README screenshot and
-   the cover comment. Keep contributor credits and links. As soon as the
-   release exists, attach the cover from this checkout.
+   the cover comment. Keep contributor credits and links.
+
+4. **For major and minor releases only**, attach the cover from this checkout
+   as soon as the release exists.
 
    ```sh
-   tag="v$(jq -r .version manifest.json)"
    uv run tools/presentation/release_cover.py "$tag" --publish
-   gh release view "$tag" --json url,body,assets
    ```
 
-4. Verify the notes start with one cover pointing to the uploaded PNG,
-   the image loads and the rest of the notes are intact. If the cover
-   step fails, fix it and retry on the existing release. Return the
-   release link and report any outstanding problems.
+5. Check the published notes with `gh release view "$tag" --json url,body,assets`.
+   Patch notes should start with text. For other releases, verify the single
+   leading cover loads from the uploaded PNG. If the cover step fails, fix it
+   and retry on the existing release. Return the release link and report any
+   outstanding problems.

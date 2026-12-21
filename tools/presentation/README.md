@@ -26,6 +26,11 @@ writes an English `.alt.txt` file for the image description on X.
 
 ## GitHub release covers
 
+Use covers for major and minor releases (`vX.Y.0`). Patch releases such as
+`v0.15.1` start with the fix description. Omit the cover line for patches.
+The generator skips them even with `--publish`, without writing a PNG or
+contacting GitHub.
+
 Before tagging, put one line under the version heading in
 [CHANGELOG.md](../../CHANGELOG.md). Write one to three short English highlights
 separated by `|`. Each can use up to 28 characters and must fit on one line.

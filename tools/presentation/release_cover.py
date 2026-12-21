@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make a GitHub release cover from the short highlights in CHANGELOG.md."""
+"""Make a GitHub cover for major and minor releases. Skip patch releases."""
 # /// script
 # dependencies = ["pillow>=10"]
 # ///
@@ -19,9 +19,13 @@ ROOT = HERE.parents[1]
 SIZE = (1440, 560)
 
 
-def highlights(changelog, tag):
+def needs_cover(tag):
     if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
         raise ValueError("Expected a release tag like v0.15.0")
+    return tag.endswith(".0")
+
+
+def highlights(changelog, tag):
     sections = re.split(r"^## ", changelog, flags=re.MULTILINE)
     section = next((s for s in sections if s.startswith(f"[{tag[1:]}] ")), "")
     lines = re.findall(r"^<!-- cover: (.+?) -->$", section, re.MULTILINE)
@@ -154,13 +158,16 @@ def publish(tag, points, output):
     return release["html_url"]
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")
     parser.add_argument("--out", type=Path, default=Path.home() / "Pictures/Spacedock/Releases")
     parser.add_argument("--publish", action="store_true", help="Attach the PNG and update the GitHub release")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
+        if not needs_cover(args.tag):
+            print(f"Skipping cover for patch release {args.tag}.")
+            return
         points = highlights((ROOT / "CHANGELOG.md").read_text(), args.tag)
         cover = render(args.tag, points)
     except ValueError as error:

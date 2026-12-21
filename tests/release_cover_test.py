@@ -7,16 +7,33 @@ from unittest.mock import patch
 from tools.presentation import release_cover as cover
 
 
-TAG = "v1.2.3"
-HEADER = "## [1.2.3] - 2026-12-01\n"
-ASSET = "spacedock-v1.2.3-123456abcdef.png"
+TAG = "v1.2.0"
+HEADER = "## [1.2.0] - 2026-12-01\n"
+ASSET = f"spacedock-{TAG}-123456abcdef.png"
 URL = f"https://github.com/priard/spacedock/releases/download/{TAG}/{ASSET}"
 LEGACY = f"https://raw.githubusercontent.com/priard/spacedock/{TAG}/docs/screenshots/spacedock.png"
 
 
 class ReleaseCoverTest(unittest.TestCase):
+    def test_only_major_and_minor_versions_get_covers(self):
+        for tag in ("v0.15.0", "v1.0.0", "v2.10.0"):
+            self.assertTrue(cover.needs_cover(tag))
+        for tag in ("v0.15", "v1.2.3-rc.1", "invalid.0"):
+            with self.assertRaises(ValueError):
+                cover.needs_cover(tag)
+
+    @patch.object(cover, "publish")
+    @patch.object(cover, "render")
+    @patch.object(Path, "read_text")
+    def test_patch_releases_skip_changelog_render_and_publish(self, read, render, publish):
+        cover.main(["v0.13.1"])
+        cover.main(["v1.2.10", "--publish"])
+        read.assert_not_called()
+        render.assert_not_called()
+        publish.assert_not_called()
+
     def test_only_uses_the_requested_changelog_section(self):
-        older = "## [1.2.2] - 2026-11-30\n<!-- cover: Older -->"
+        older = "## [1.1.0] - 2026-11-30\n<!-- cover: Older -->"
         with self.assertRaises(ValueError):
             cover.highlights(HEADER + older, TAG)
         self.assertEqual(cover.highlights(HEADER + "<!-- cover: One | Two -->\n" + older, TAG),

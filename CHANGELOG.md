@@ -8,6 +8,12 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Added
+
+- The [presentation kit](tools/presentation/README.md#github-release-covers)
+  generates covers with short highlights for major and minor releases.
+  Patch releases open directly with the fixes.
+
 ## [0.15.0] - 2026-12-21
 
 <!-- cover: Choose any screen edge | Minimize to the dock | Restore on any workspace -->
