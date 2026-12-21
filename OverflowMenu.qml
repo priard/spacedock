@@ -19,7 +19,8 @@ Rectangle {
   readonly property int pad: Style.spacing.sm
   readonly property int rowHeight: Style.spacing.popupRowHeight
   readonly property var entries: !dockWindow.fit.overflow ? [] : Fit.hidden(dockWindow.fit.source, dockWindow.fit).filter(function(e) {
-    return e.kind !== "drive" || !!menu.dockWindow.overflowFolder(e)
+    return (e.kind !== "drive" || !!menu.dockWindow.overflowFolder(e))
+      && (e.kind !== "minimized" || !!menu.dockWindow.overflowValue(e))
   })
 
   // Fit and the underlying lists can change in either order. Reconcile
@@ -69,6 +70,7 @@ Rectangle {
       return shelf ? dock.t("overflow.shelf", name) : dock.t("overflow.app", String(Model.spaceSlot(e.key)), name)
     }
     if (e.kind === "device") return item.name || item.dns
+    if (e.kind === "minimized") return Model.minimizedTooltip(item.key ? dock.nameFor(item.key) : "", item.title)
     return item.name || dock.expandPath(item.path)
   }
 

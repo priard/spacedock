@@ -72,7 +72,7 @@ Item {
     dockWindow: film.panel
     section: film.preview ? film.panel.space(film.preview) : null
     x: section ? Math.min(film.width-width-10, Math.round(film.panel.center(section) - width/2)) : 0
-    y: film.mid - film.panel.dockHeight/2 - height - film.panel.gap
+    y: film.mid - film.panel.dockThickness/2 - height - film.panel.gap
     Repeater {
       model: popup.layout
       delegate: Rectangle {
@@ -107,6 +107,7 @@ Item {
           Rectangle { height: 2; width: parent.width*film.time/12; color: heading.mint }
         }
         Text {
+          textFormat: Text.PlainText
           y: parent.height-18; anchors.horizontalCenter: parent.horizontalCenter
           color: "#e5ebfa"
           font { family: "Inter"; pixelSize: 12; weight: 580 }

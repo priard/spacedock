@@ -510,11 +510,13 @@ class Scanner(unittest.TestCase):
         repo_fav = self.root / "repo_fav"
         (repo_fav / "public").mkdir(parents=True)
         fav_png = repo_fav / "public" / "favicon.png"
-        fav_png.write_bytes(b"\x89PNG\r\n\x1a\n")
+        import base64
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        fav_png.write_bytes(base64.b64decode(png))
         repo_esc = self.root / "repo_esc"
         repo_esc.mkdir()
         outside = self.root / "outside.png"
-        outside.write_bytes(b"\x89PNG\r\n\x1a\n")
+        outside.write_bytes(fav_png.read_bytes())
         (repo_esc / "favicon.png").symlink_to(outside)
         repo_big = self.root / "repo_big"
         repo_big.mkdir()
@@ -541,7 +543,11 @@ class Scanner(unittest.TestCase):
         db.commit()
         rows = {r["id"]: r.get("projectIcon") for r in self.output("--t3-only")}
         self.assertEqual(rows["t1"], {"kind": "emoji", "emoji": "🪐"})
-        self.assertEqual(rows["t2"], {"kind": "file", "path": str(fav_png.resolve())})
+        fav_png.unlink()
+        fav_png.symlink_to(outside)
+        self.assertEqual(rows["t2"], {"kind": "png", "data": png})
+        self.assertIsNone(agents._resolve_favicon(str(repo_fav), "public/favicon.png"))
+        self.assertIsNone(agents._project_png(b"\x89PNG\r\n\x1a\n"))
         self.assertEqual(rows["t3"], {"kind": "monogram", "text": "SD", "color": "cyan"})
         self.assertIsNone(rows["t4"])
         self.assertIsNone(rows["t5"])

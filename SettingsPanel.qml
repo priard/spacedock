@@ -261,6 +261,13 @@ PanelWindow {
         Page {
           name: "behavior"
           ChoiceRow {
+            option: "position"
+            label: panel.t("settings.position")
+            hint: panel.dock.barEdge ? panel.t("settings.positionHint") : ""
+            options: panel.dock.positions
+            value: panel.dock.position
+          }
+          ChoiceRow {
             option: "autohide"
             label: panel.t("settings.autohide")
             hint: panel.t("settings.autohideHint")
@@ -278,12 +285,22 @@ PanelWindow {
             hint: panel.t("settings.motionHint")
             options: ["theme", "reduced", "off"]
           }
-          SwitchRow {
-            visible: panel.dock.omarchyDockVisibility !== ""
+          Button {
+            visible: panel.dock.omarchyDockReady && !panel.dock.omarchyDockBusy
+              && (!panel.dock.omarchyDockInfo.known || panel.dock.omarchyDockPluginEnabled === null || panel.dock.omarchyDockInfo.needsRestart)
+            label: panel.t("settings.retryDock")
+            onClicked: panel.dock.refreshOmarchyDock()
+          }
+          ChoiceRow {
+            visible: panel.dock.omarchyDockReady && panel.dock.omarchyDockInfo.known
+            enabled: !panel.dock.omarchyDockBusy && panel.dock.omarchyDockPluginEnabled !== null
+            opacity: enabled ? 1 : 0.55
             label: panel.t("settings.omarchyDock")
-            hint: panel.t("settings.omarchyDockHint")
-            checked: panel.dock.omarchyDockVisibility !== "off"
-            onToggled: panel.dock.setOmarchyDock(panel.dock.omarchyDockVisibility === "off")
+            hint: panel.dock.omarchyDockInfo.needsRestart ? panel.t("settings.dockUnavailable") : panel.t("settings.omarchyDockHint." + (panel.dock.omarchyDockChoice || "off"))
+            options: panel.dock.omarchyDockPluginEnabled !== null ? Model.OMARCHY_DOCK_CHOICES : ["off", "on"]
+            value: panel.dock.omarchyDockChoice
+            optionText: function(v) { return panel.t("settings.omarchyDock." + v) }
+            onPicked: function(v) { panel.dock.setOmarchyDockMode(v) }
           }
         }
 
@@ -293,6 +310,7 @@ PanelWindow {
           SwitchRow { option: "defaultSpaces"; label: panel.t("settings.defaultSpaces"); hint: panel.t("settings.defaultSpacesHint") }
           SwitchRow { option: "collapse"; label: panel.t("settings.collapse"); hint: panel.t("settings.collapseHint") }
           SwitchRow { option: "collapseSingle"; label: panel.t("settings.collapseSingle"); hint: panel.t("settings.collapseSingleHint") }
+          SwitchRow { option: "minimizedPreviews"; label: panel.t("settings.minimizedPreviews"); hint: panel.t("settings.minimizedPreviewsHint") }
           SwitchRow { option: "previews"; label: panel.t("settings.previews"); hint: panel.t("settings.previewsHint") }
           SwitchRow { option: "layoutIcons"; label: panel.t("settings.layoutIcons"); hint: panel.t("settings.layoutIconsHint") }
         }

@@ -23,10 +23,21 @@ Item {
   readonly property string version: manifest && manifest.version ? manifest.version : ""
 
   readonly property var config: Model.normalizeConfig(settings.value)
+  readonly property var bar: shell && shell.bar ? shell.bar : null
+  readonly property string barEdge: bar && !bar.barHidden ? String(bar.position || "top") : ""
+  readonly property var positions: Model.availablePositions(barEdge)
+  readonly property string position: Model.dockPosition(config.position, barEdge)
+  onPositionChanged: if (settings.loaded) backdropRead.restart()
   readonly property real radius: Model.dockRadius(config, Style.cornerRadius)
   // Every dock animation runs for duration(ms), as the shell's run for
   // Style.duration(ms), but by the dock's own Animations setting.
   function duration(ms) { return Model.motionDuration(root.config.motion, ms, Style.reduceMotion) }
+  // An external overlay may receive no lock updates through the shell API.
+  // Cached lock indications can veto a capture, never authorize one.
+  readonly property bool sessionLocked: !!(shell && shell.sessionLocked) || Hyprland.monitors.values.some(function(m) {
+    var reasons = m && m.lastIpcObject && m.lastIpcObject.solitaryBlockedBy
+    return Array.isArray(reasons) && reasons.indexOf("LOCK") >= 0
+  })
   // True while at least one real (non-FALLBACK) display is awake.
   readonly property bool displayAwake: {
     var screens = Quickshell.screens
@@ -41,7 +52,6 @@ Item {
   }
   onDisplayAwakeChanged: if (displayAwake) {
     backdropRead.restart()
-    if (root.config.tailnet) root.refreshTailnet()
   }
   // Looping cues (bounce, pulse, spinners) keep their tempo and only stop.
   readonly property bool animates: displayAwake && duration(100) > 0
@@ -52,7 +62,7 @@ Item {
     var m = Hyprland.focusedMonitor
     return m && m.activeWorkspace ? m.activeWorkspace.id : -1
   }
-  onActiveWsChanged: root.pendingAgentAction = null
+  onActiveWsChanged: if (root.agentService) root.agentService.pendingAgentAction = null
 
   AppCatalog {
     id: appCatalog
@@ -63,23 +73,47 @@ Item {
   readonly property var windowKey: appCatalog.windowKey
 
   // Keep hidden windows as process boundaries even on a scratchpad.
+  // Windows on Omarchy's special:minimized workspace stay available so the
+  // dock can show and restore them (including minimized dialogs).
   readonly property var mappedWindows: {
     var out = []
     var list = Hyprland.toplevels.values
     for (var i = 0; i < list.length; i++) {
       var t = list[i]
       var w = t.wayland
-      if (w && w.parent) continue
+      var minimized = !!t.workspace && t.workspace.name === "special:minimized"
+      if (w && w.parent && !minimized) continue
       var ipc = t.lastIpcObject || {}
+      var address = String(t.address || "").toLowerCase()
+      if (address && address.indexOf("0x") !== 0) address = "0x" + address
+      if (minimized && w) {
+        out.push({
+          key: w.appId ? root.windowKey(w.appId) : "",
+          ws: 0,
+          minimized: true,
+          originWs: Model.minimizedOrigin(ipc.tags),
+          tags: Array.isArray(ipc.tags) ? ipc.tags : [],
+          monitor: t.monitor,
+          output: t.monitor ? t.monitor.name : "",
+          address: address,
+          focused: false,
+          pid: ipc.pid || 0,
+          at: ipc.at || null,
+          size: ipc.size || null,
+          focusHistory: typeof ipc.focusHistoryID === "number" ? ipc.focusHistoryID : -1,
+          title: Model.clip(w.title || ipc.title || "", 128),
+          toplevel: w
+        })
+        continue
+      }
       if (!w || !w.appId || !t.workspace || t.workspace.id < 1) {
         if (ipc.pid > 1) out.push({ pid: ipc.pid })
         continue
       }
-      var address = String(t.address || "").toLowerCase()
-      if (address && address.indexOf("0x") !== 0) address = "0x" + address
       out.push({
         key: root.windowKey(w.appId),
         ws: t.workspace.id,
+        tags: Array.isArray(ipc.tags) ? ipc.tags : [],
         monitor: t.monitor,
         output: t.monitor ? t.monitor.name : "",
         address: address,
@@ -95,6 +129,8 @@ Item {
   }
   // Only normal workspaces contribute icons and window actions.
   readonly property var windows: root.mappedWindows.filter(function(w) { return w.ws >= 1 })
+  // Windows minimized to special:minimized, shown in the dock's minimized tray.
+  readonly property var minimizedWindows: root.mappedWindows.filter(function(w) { return w.minimized === true })
 
   // A pinned app that is not installed has nothing to launch: it is left out
   // until it is, and stays in the file.
@@ -110,13 +146,9 @@ Item {
   // Each monitor's dock shows its own block of Omarchy's workspaces,
   // numbered 1-10 as the bar and Super + number count them.
   property var monitorBlocks: ({})
-  FileView {
+  BoundedFile {
     path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitors/workspaces"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.monitorBlocks = Model.parseMonitorBlocks(text())
-    onLoadFailed: root.monitorBlocks = ({})
+    onSnapshot: function(contents) { root.monitorBlocks = Model.parseMonitorBlocks(contents) }
   }
   function sectionsFor(block, monitorName, monitorWs) {
     return Model.buildSections(root.shownPins, root.windows, monitorWs, root.config.defaultSpaces ? 5 : 0,
@@ -143,7 +175,14 @@ Item {
 
   ConfigStore {
     id: settings
-    onLoadedChanged: if (loaded) blurDebounce.restart()
+    onLoadedChanged: if (loaded) {
+      blurDebounce.restart()
+      if (!root.config.onboardingSeen) {
+        root.hideOnSetup = settings.saved.onboardingHideDock === true
+        root.refreshOmarchyDock()
+        onboardingDelay.restart()
+      }
+    }
     onFailed: {
       root.rejectPinMoves()
       Quickshell.execDetached(["omarchy-notification-send", root.t("settings.saveFailed")])
@@ -199,8 +238,8 @@ Item {
     onTriggered: {
       if (!root.layoutIds) return
       if (layoutProc.running) { restart(); return }
-      layoutProc.command = ["sh", "-c", "for id; do echo \"$id $(omarchy-hyprland-workspace-layout-current \"$id\")\"; done", "sh"]
-        .concat(root.layoutIds.split(" "))
+      layoutProc.command = Model.boundedCommand(["sh", "-c", "for id; do echo \"$id $(omarchy-hyprland-workspace-layout-current \"$id\")\"; done", "sh"]
+        .concat(root.layoutIds.split(" ")), 65536, 5)
       layoutProc.running = true
     }
   }
@@ -269,12 +308,18 @@ Item {
         // Workspaces with no layout of their own follow Hyprland's.
         if (root.config.layoutIcons) layoutRead.restart()
       }
-      // Smart auto-hide needs window places, which Hyprland's data holds
-      // only as of the last refresh.
-      if (root.config.autohide === "smart" && root.placeEvents.indexOf(event.name) >= 0) placeRefresh.restart()
+      // Only smart auto-hide needs fresh window places. Minimized windows also
+      // need fresh tags on moves. Wayland already publishes titles.
+      if (root.config.autohide === "smart" && root.placeEvents.indexOf(event.name) >= 0) {
+        placeRefresh.restart()
+      } else if (event.name === "movewindowv2" || event.name === "closewindow") {
+        var data = String(event.data || "")
+        if (root.minimizedWindows.length > 0 || data.indexOf(Model.MINIMIZED_WORKSPACE) >= 0)
+          placeRefresh.restart()
+      }
       // Resume the short polling interval without spawning a scanner on every focus change.
-      if (root._procIdleStep && root.activityEvents.indexOf(event.name) >= 0)
-        root._procIdleStep = 0
+      if (root.agentService && root.agentService._procIdleStep && root.activityEvents.indexOf(event.name) >= 0)
+        root.agentService._procIdleStep = 0
     }
   }
 
@@ -285,22 +330,26 @@ Item {
 
   // ---- blur ---------------------------------------------------------------
 
-  // A runtime layer rule for the dock's namespace, kept in a Lua global so a
-  // change replaces it instead of piling up rules. Only blurs while the dock
-  // actually has a visible background card, with ignore_alpha scaled below
-  // the card's own opacity to clip outer corner fringe.
+  // The card and overlay share the alpha cutoff. A dock with reserved space
+  // sits over the wallpaper, but a wide blur can still pick up a nearby
+  // window and leave a contrasting rim at the rounded corners. Use Hyprland's
+  // background blur for that card alone. Menus and auto-hidden docks can
+  // cover windows and should continue to blur what's underneath.
   //
   // Omarchy 4.6 turns Hyprland's blur off and back on only through its
   // glassy toggles, so with its own dock off and a clear bar nothing blurs.
   // Load that glass only when Hyprland's blur is currently off, after every
   // config reload too, so custom user or theme blur settings stay intact.
   // It leaves blur off where the session renders on the CPU.
+  readonly property bool blurWanted: config.blur && Model.hasBackground(config)
+  readonly property real blurAlpha: Model.blurIgnoreAlpha(root.fill.a)
+  readonly property bool blurWallpaper: blurWanted && config.autohide === "off"
+  readonly property string blurSignature: blurWanted + ":" + blurAlpha + ":" + blurWallpaper
+  onBlurSignatureChanged: blurDebounce.restart()
   property string _lastBlurSig: ""
   function applyBlur() {
     if (!settings.loaded) return
-    var on = root.blurWanted ? "true" : "false"
-    var alpha = Model.blurIgnoreAlpha(root.fill.a)
-    var sig = on + ":" + alpha
+    var sig = root.blurSignature
     if (sig === root._lastBlurSig) return
     root._lastBlurSig = sig
     Quickshell.execDetached(["hyprctl", "eval",
@@ -309,21 +358,17 @@ Item {
         : "")
       + "if _G.spacedock_blur_sig ~= \"" + sig + "\" then "
       + "if _G.spacedock_blur_rule then _G.spacedock_blur_rule:set_enabled(false) end "
-      + "_G.spacedock_blur_rule = hl.layer_rule({ match = { namespace = \"^spacedock$\" }, blur = " + on
-      + ", blur_popups = " + on + ", ignore_alpha = " + alpha + " }) "
+      + "_G.spacedock_blur_rule = hl.layer_rule({ match = { namespace = \"^spacedock(-overlay)?$\" }, blur = " + root.blurWanted
+      + ", blur_popups = " + root.blurWanted + ", ignore_alpha = " + root.blurAlpha + " }) "
+      + "local xray = " + root.blurWallpaper + " "
+      + "if _G.spacedock_xray_rule then _G.spacedock_xray_rule:set_enabled(xray) "
+      + "elseif xray then _G.spacedock_xray_rule = hl.layer_rule({ match = { namespace = \"^spacedock$\" }, xray = true }) end "
       + "_G.spacedock_blur_sig = \"" + sig + "\" end"])
   }
-  readonly property bool blurWanted: config.blur && Model.hasBackground(config)
-  readonly property real blurAlpha: Model.blurIgnoreAlpha(root.fill.a)
-  onBlurWantedChanged: blurDebounce.restart()
-  onBlurAlphaChanged: blurDebounce.restart()
   Timer { id: blurDebounce; interval: 120; onTriggered: root.applyBlur() }
   Component.onCompleted: {
     if (settings.loaded) blurDebounce.restart()
     backdropRead.restart()
-    if (root.wantT3) t3Read.restart()
-    if (root.procScanArgs) procScanSoon.restart()
-    if (root.config.tailnet) root.refreshTailnet()
   }
 
   // ---- contrast -----------------------------------------------------------
@@ -433,9 +478,9 @@ Item {
   }
   Process {
     id: backdropProc
-    command: ["bash", decodeURIComponent(Qt.resolvedUrl("scripts/backdrop.sh").toString().replace(/^file:\/\//, "")),
+    command: ["/usr/bin/timeout", "-k", "1", "6", "bash", decodeURIComponent(Qt.resolvedUrl("scripts/backdrop.sh").toString().replace(/^file:\/\//, "")),
       String(Quickshell.screens.length ? Quickshell.screens[0].width : 1920),
-      String(Quickshell.screens.length ? Quickshell.screens[0].height : 1080)]
+      String(Quickshell.screens.length ? Quickshell.screens[0].height : 1080), root.position]
     stdout: StdioCollector {
       id: backdropOut
       onStreamFinished: {
@@ -503,349 +548,41 @@ Item {
     return e && e.name ? e.name : key
   }
 
-  // ---- agents -------------------------------------------------------------
+  onWindowsChanged: {
+    if (root.pinRoutes && root.pinRoutes.size) root.syncPinMoves()
+    // Also catch focus or closure when the Wayland model updates first.
+    if (root.attentionState.focus || Object.keys(root.attentionState.requests).length) root.refreshAttention()
+  }
 
-  // { session: { state, pids } } as reported by hooks/agent-hook.
-  readonly property var _emptyObj: ({})
-  property var agents: Object.create(null)
-  // Build one ownership map per window update for hooks, badges and the scanner.
-  readonly property var procOwners: root.displayAwake && (root.config.agentStatus || root.config.agentIcons)
-    ? Model.agentOwners(root.mappedWindows) : root._emptyObj
-  readonly property var agentByWindow: root.agentStatusActive ? Model.agentWindows(root.agents, root.procOwners) : root._emptyObj
-  // Process/herdr scan and T3 Code threads kept separately so T3 Code is
-  // purely event-driven on its SQLite WAL and non-T3 process scans back off
-  // on idle.
-  property var procScan: Model.emptyAgentScan()
-  property var t3Scan: null
-  property string _lastProcJson: ""
-  property string _lastT3Json: ""
-  readonly property var agentScan: ({
-    procs: root.procScan.procs || {},
-    herdr: root.procScan.herdr || {},
-    sessions: root.procScan.sessions || {},
-    stale: root.procScan.stale,
-    t3: root.t3Scan
-  })
-  readonly property var agentInfo: root.displayAwake && (root.config.agentStatus || root.config.agentIcons)
-    ? Model.agentInfo(root.agentScan, root.mappedWindows, root.agentByWindow, root.procOwners) : root._emptyObj
-
-  // { agent, state, count, rows } of an icon's windows, with what the
-  // settings turn off left out.
+  Loader {
+    id: agentLoader
+    readonly property bool wanted: settings.loaded && (root.config.agentStatus || root.config.agentIcons)
+    function load() { setSource(Qt.resolvedUrl("AgentService.qml"), { dock: root }) }
+    onWantedChanged: if (wanted) load(); else setSource("")
+    Component.onCompleted: if (wanted && !source.toString()) load()
+  }
+  readonly property var agentService: agentLoader.item
   function agentSummary(windows) {
-    if (!windows || !windows.length || (!root.config.agentStatus && !root.config.agentIcons))
-      return Model.EMPTY_AGENT
-    var a = Model.agentSummary(windows, root.agentInfo)
-    if (a === Model.EMPTY_AGENT) return a
-    if (!root.config.agentStatus || !root.config.agentIcons) {
-      return {
-        agent: root.config.agentIcons ? a.agent : "",
-        state: root.config.agentStatus ? a.state : "",
-        count: root.config.agentStatus ? a.count : 0,
-        rows: root.config.agentStatus ? a.rows : []
-      }
-    }
-    return a
+    return root.agentService ? root.agentService.agentSummary(windows) : Model.EMPTY_AGENT
   }
-  function agentState(windows) {
-    return root.config.agentStatus ? root.agentSummary(windows).state : ""
+  function agentState(windows) { return root.agentService ? root.agentService.agentState(windows) : "" }
+  function itemsAgentState(items) { return root.agentService ? root.agentService.itemsAgentState(items) : "" }
+  function openAgentRow(row, owner, ws) {
+    if (root.agentService) root.agentService.openAgentRow(row, owner, ws)
   }
-  function itemsAgentState(items) {
-    return root.config.agentStatus ? Model.itemsAgentState(items, root.agentInfo) : ""
+  function reportAgent(session, state, pids) {
+    if (root.agentService) root.agentService.reportAgent(session, state, pids)
   }
   // The agent's launcher icon, drawn by the icon set in use.
   function agentLogo(agent) {
     return agent ? iconSet.appIconSource(["omarchy-agent-" + agent]) : ""
   }
 
-  // The menu and the periodic scan can both be old. Check the original
-  // window now, then confirm the pane or thread with a fresh, scoped read.
-  property var pendingAgentAction: null
-  function openAgentRow(row, owner, ws) {
-    root.pendingAgentAction = null
-    if (!root.agentStatusActive || !Model.liveAgentOwner(row, owner, ws, root.mappedWindows)) return
-    var t3 = Model.isT3Code(owner.key)
-    if (!t3 && root.procScan.herdr[owner.pid] !== row.session) return
-    var args = t3 ? ["--t3-only", "--thread=" + JSON.stringify(row.id)]
-      : Model.agentScanArgs(root.procOwners, true, false, owner.pid).concat(["--pane=" + row.pane])
-    var focused = root.windows.find(function(w) { return w.focused })
-    root.pendingAgentAction = { row: row, owner: owner, ws: ws, t3: t3, owners: root.procOwners,
-      focus: focused && focused.toplevel }
-    agentAction.submit(root.agentCommand.concat(args))
-  }
-  LatestProcess {
-    id: agentAction
-    stdout: StdioCollector { id: actionData }
-    onDone: function(ok) {
-      var r = root.pendingAgentAction
-      root.pendingAgentAction = null
-      if (!ok || !r || !root.agentStatusActive) return
-      var row = r.row
-      var scan
-      if (r.t3) {
-        scan = { t3: Model.parseT3Threads(actionData.text), procs: {}, herdr: {} }
-      } else {
-        const fresh = Model.parseAgentScan(actionData.text)
-        if (!fresh || root.procScan.herdr[r.owner.pid] !== row.session) return
-        scan = Model.mergeAgentScan(Model.emptyAgentScan(), fresh, r.owners, root.procOwners)
-      }
-      // The display limit applies only to menu construction.
-      var info = Model.agentInfo(scan, root.mappedWindows, {}, root.procOwners, Infinity)
-      var w = Model.liveAgentWindow(row, r.owner, r.ws, root.mappedWindows, info)
-      if (!w) return
-      root.focusWindow(w)
-      if (r.t3) {
-        var match = scan.t3 && scan.t3.find(function(t) { return t.id === row.id })
-        var url = Model.t3ThreadUrl(match && match.env, row.id)
-        if (url) Quickshell.execDetached(["gio", "open", "--", url])
-      } else {
-        Quickshell.execDetached(["herdr"].concat(row.session === "default" ? [] : ["--session", row.session])
-          .concat(["agent", "focus", row.pane]))
-      }
-    }
-  }
-
-  readonly property string agentScript: decodeURIComponent(Qt.resolvedUrl("scripts/agents.py").toString().replace(/^file:\/\//, ""))
-  readonly property var agentCommand: ["/usr/bin/python3", "-BIS", root.agentScript]
-  readonly property string t3Dir: (Quickshell.env("T3CODE_HOME") || Quickshell.env("HOME") + "/.t3") + "/userdata"
-  readonly property bool hasT3Window: {
-    for (var i = 0; i < root.windows.length; i++) if (Model.isT3Code(root.windows[i].key)) return true
-    return false
-  }
-  readonly property string procScanArgs: root.displayAwake
-    ? Model.agentScanArgs(root.procOwners, root.config.agentStatus, root.config.agentIcons).join(" ") : ""
-  onProcOwnersChanged: {
-    var valid = Model.mergeAgentScan(root.procScan, null, null, root.procOwners)
-    if (valid === root.procScan) return
-    root.procScan = valid
-    root._lastProcJson = ""
-    if (root.procScanArgs && !procScanSoon.running) procScanSoon.start()
-  }
-  onProcScanArgsChanged: {
-    root._procIdleStep = 0
-    if (root.procScanArgs) {
-      // Throttle PID churn without postponing a scan already scheduled.
-      if (!procScanSoon.running) procScanSoon.start()
-    } else {
-      procScanSoon.stop()
-      procScanProc.submit(null)
-      root._procAfter = 0
-      root._lastProcJson = ""
-      root.procScan = Model.emptyAgentScan()
-    }
-  }
-
-  // T3 Code: event-driven via inotifywait on statev2.sqlite / -wal; 0% CPU on idle.
-  readonly property bool agentStatusActive: root.displayAwake && root.config.agentStatus
-  readonly property bool wantT3: root.agentStatusActive && root.hasT3Window
-  property bool t3WatchOk: false
-  onWantT3Changed: {
-    if (wantT3) t3Read.start()
-    else {
-      t3Read.stop()
-      t3Retry.stop()
-      t3Retry.interval = 2000
-      t3ScanProc.submit(null)
-      if (!root.config.agentStatus || !root.hasT3Window) {
-        root._lastT3Json = ""
-        root.t3Scan = null
-      }
-    }
-  }
-  Process {
-    id: t3Watch
-    running: root.wantT3
-    // Even a read-only SQLite connection can emit CLOSE_WRITE on the WAL.
-    command: ["sh", "-c", "[ -d \"$1\" ] || exit 1; exec inotifywait -m -q -e modify,create,moved_to --format '%f' \"$1\"", "sh", root.t3Dir]
-    onRunningChanged: if (running) t3WatchHealth.restart(); else { t3WatchHealth.stop(); root.t3WatchOk = false }
-    onExited: { t3WatchHealth.stop(); root.t3WatchOk = false }
-    stdout: SplitParser {
-      onRead: function(name) {
-        name = String(name || "").trim()
-        if (root.wantT3 && (name === "statev2.sqlite" || name === "statev2.sqlite-wal") && !t3Read.running) t3Read.start()
-      }
-    }
-  }
-  Timer {
-    id: t3WatchHealth
-    interval: 800
-    onTriggered: if (t3Watch.running) root.t3WatchOk = true
-  }
-  Timer {
-    id: t3Read
-    interval: 600
-    onTriggered: root.readT3()
-  }
-  function readT3() {
-    if (root.wantT3) t3ScanProc.submit(root.agentCommand.concat(["--t3-only"]), "threads")
-  }
-  // A locked database or an interrupted query need not generate another
-  // filesystem event. Keep the last good rows and retry even with a watcher.
-  Timer {
-    id: t3Retry
-    interval: 2000
-    onTriggered: { interval = Math.min(30000, interval * 2); root.readT3() }
-  }
-  // Fallback poll only if inotifywait is unavailable for T3's userdata dir.
-  Timer {
-    interval: 10000
-    repeat: true
-    running: root.wantT3 && !root.t3WatchOk
-    onTriggered: if (!t3ScanProc.running && !t3Retry.running) root.readT3()
-  }
-  LatestProcess {
-    id: t3ScanProc
-    stdout: StdioCollector { id: t3Data }
-    onDone: function(ok) {
-      if (!root.wantT3) return
-      var txt = ok ? t3Data.text : ""
-      var parsed = txt && txt === root._lastT3Json ? root.t3Scan : Model.parseT3Threads(txt)
-      if (!parsed) {
-        if (!t3Retry.running) t3Retry.start()
-        return
-      }
-      t3Retry.stop()
-      t3Retry.interval = 2000
-      root._lastT3Json = txt
-      root.t3Scan = parsed
-    }
-  }
-
-  // Scan on changes to window PIDs or settings. Poll for new children in
-  // existing terminals, backing off on idle.
-  property int _procIdleStep: 0
-  property int _procAfter: 0
-  readonly property bool hasHerdrWindow: Object.keys(root.procScan.herdr || {}).length > 0
-  readonly property bool herdrBusy: {
-    var sessions = root.procScan.sessions || {}
-    for (const s of Object.keys(sessions)) {
-      var list = sessions[s] || []
-      for (var i = 0; i < list.length; i++) {
-        var st = list[i] && list[i].agent_status
-        if (st === "working" || st === "blocked") return true
-      }
-    }
-    return false
-  }
-  readonly property int procScanInterval: hasHerdrWindow ? (herdrBusy ? 3000 : 6000)
-    : _procIdleStep === 0 ? 5000 : _procIdleStep === 1 ? 10000 : _procIdleStep === 2 ? 20000 : 30000
-
-  function runProcScan() {
-    if (!root.procScanArgs) return
-    if (procScanProc.activeRevision !== -1 || procScanProc.queued) {
-      procScanSoon.restart()
-      return
-    }
-    procScanProc.owners = root.procOwners
-    procScanProc.statusEnabled = root.config.agentStatus
-    procScanProc.iconsEnabled = root.config.agentIcons
-    procScanProc.submit(root.agentCommand.concat(["--after=" + root._procAfter], root.procScanArgs.split(" ")))
-  }
-  Timer {
-    id: procScanSoon
-    interval: 250
-    onTriggered: root.runProcScan()
-  }
-  Timer {
-    id: procScanTimer
-    interval: root.procScanInterval
-    repeat: true
-    running: !!root.procScanArgs
-    onTriggered: if (!procScanSoon.running) root.runProcScan()
-  }
-  LatestProcess {
-    id: procScanProc
-    property var owners
-    property bool statusEnabled
-    property bool iconsEnabled
-    stdout: StdioCollector { id: procData }
-    onDone: function(ok) {
-      if (!ok || !root.procScanArgs || statusEnabled !== root.config.agentStatus || iconsEnabled !== root.config.agentIcons) return
-      var txt = procData.text
-      if (txt && txt === root._lastProcJson) {
-        if (!root.hasHerdrWindow && root._procIdleStep < 3) root._procIdleStep++
-        return
-      }
-      var scan = Model.parseAgentScan(txt)
-      if (!scan) return
-      root._procIdleStep = 0
-      root._procAfter = scan.after
-      root.procScan = Model.mergeAgentScan(root.procScan, scan, owners, root.procOwners)
-      // A repeated failure must still expire the previous snapshot.
-      root._lastProcJson = owners === root.procOwners && !Object.keys(root.procScan.stale).length ? txt : ""
-    }
-  }
-
-  function reportAgent(session, state, pids) {
-    var report = Model.parseAgentReport(session, state, pids)
-    if (!report) return
-    var next = Object.assign(Object.create(null), root.agents)
-    if (report.state === "end") delete next[report.session]
-    else next[report.session] = { state: report.state, pids: report.pids }
-    // A terminal whose PID has not arrived can still be the nearest
-    // owner. Let the refresh resolve it before acknowledging its parent.
-    var focused = report.state === "done" && root.agentStatusActive
-      && !root.windows.some(function(w) { return w.pid === 0 })
-      && root.windows.find(function(w) { return w.focused })
-    root.agents = focused ? Model.acknowledgeAgents(next, root.mappedWindows, focused.address) : next
-    // A new terminal's pid shows in Hyprland's data only after a refresh.
-    if (root.agentStatusActive) Hyprland.refreshToplevels()
-  }
-
-  // "done" has been seen once its window is in focus: the badge goes.
-  onWindowsChanged: {
-    if (root.pinRoutes && root.pinRoutes.size) root.syncPinMoves()
-    // Also catch focus or closure when the Wayland model updates first.
-    if (root.attentionState.focus || Object.keys(root.attentionState.requests).length) root.refreshAttention()
-
-    var focused = root.windows.find(function(w) { return w.focused })
-    if (root.pendingAgentAction && root.pendingAgentAction.focus !== (focused && focused.toplevel))
-      root.pendingAgentAction = null
-    // The old badge map can still reflect a shared or missing PID here.
-    if (!focused || !focused.address || !root.agentStatusActive || !Object.keys(root.agents).length) return
-    var next = Model.acknowledgeAgents(root.agents, root.mappedWindows, focused.address)
-    if (next !== root.agents) root.agents = next
-  }
-
-  // An agent that died without reporting "end" (a killed terminal) is
-  // dropped: its own process is the first pid it reported.
-  onAgentStatusActiveChanged: {
-    if (!root.agentStatusActive) {
-      aliveProc.submit(null)
-      agentAction.submit(null)
-      root.pendingAgentAction = null
-    } else if (Object.keys(root.agents).length) {
-      Hyprland.refreshToplevels()
-      root.checkAgents()
-    }
-  }
-  function checkAgents() {
-    if (!root.agentStatusActive) return
-    aliveProc.checked = root.agents
-    var pids = Object.keys(root.agents).map(function(s) { return String(root.agents[s].pids[0]) })
-    aliveProc.submit(["bash", "-c", 'for p in "$@"; do [ -d "/proc/$p" ] && echo "$p"; done; true', "alive"].concat(pids))
-  }
-  Timer {
-    id: aliveTimer
-    interval: 20000
-    repeat: true
-    running: root.agentStatusActive && Object.keys(root.agents).length > 0
-    onTriggered: if (!aliveProc.running) root.checkAgents()
-  }
-
-  LatestProcess {
-    id: aliveProc
-    property var checked
-    stdout: StdioCollector { id: aliveData }
-    onDone: function(ok) {
-      if (ok && root.agentStatusActive) root.agents = Model.pruneAgentReports(root.agents, checked, aliveData.text)
-    }
-  }
-
   // ---- actions ------------------------------------------------------------
 
   function goTo(ws) {
     if (!Model.canVisit(ws)) return false
-    root.pendingAgentAction = null
+    if (root.agentService) root.agentService.pendingAgentAction = null
     if (Number(ws) !== root.activeWs) Hyprland.dispatch("hl.dsp.focus({ workspace = \"" + Number(ws) + "\" })")
     return true
   }
@@ -853,7 +590,7 @@ Item {
   function launch(key) {
     var e = root.entry(key)
     if (!e) return
-    root.pendingAgentAction = null
+    if (root.agentService) root.agentService.pendingAgentAction = null
     // Both sources supply the no-file argv. Pass it straight to the TUI
     // launcher, even when AppLibrary still has the old command.
     if (e.runInTerminal && e.command.length) {
@@ -869,23 +606,108 @@ Item {
 
   function focusWindow(w) {
     if (!w) return
-    root.pendingAgentAction = null
+    if (root.agentService) root.agentService.pendingAgentAction = null
     if (!/^0x[0-9a-f]+$/i.test(w.address)) { w.toplevel.activate(); return }
     Hyprland.dispatch("hl.dsp.focus({ window = \"address:" + w.address + "\" })")
     Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:" + w.address + "\" })")
   }
 
-  // An app in a section: its window there, else it starts there.
+  // ---- minimize / restore -------------------------------------------------
+
+  property var pendingNoAnimUnsets: []
+
+  function scheduleNoAnimUnset(address) {
+    if (pendingNoAnimUnsets.indexOf(address) < 0)
+      pendingNoAnimUnsets = pendingNoAnimUnsets.concat([address])
+    noAnimUnsetTimer.restart()
+  }
+
+  function flushNoAnimUnsets() {
+    noAnimUnsetTimer.stop()
+    var addresses = pendingNoAnimUnsets
+    pendingNoAnimUnsets = []
+    for (var i = 0; i < addresses.length; i++)
+      Hyprland.dispatch("hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"unset\", window = \"address:" + addresses[i] + "\" })")
+  }
+
+  // Flush pending no_anim resets on reload or unload so no window is ever
+  // left with animations stuck off.
+  Component.onDestruction: flushNoAnimUnsets()
+
+  Timer {
+    id: noAnimUnsetTimer
+    interval: 400
+    repeat: false
+    onTriggered: root.flushNoAnimUnsets()
+  }
+
+  function minimizeWindow(w) {
+    if (!w || !/^0x[0-9a-f]+$/i.test(w.address) || !Model.canVisit(w.ws)) return
+    if (root.agentService) root.agentService.pendingAgentAction = null
+    var target = "window = \"address:" + w.address + "\""
+    var originTag = "omarchy-minimized-from-" + Number(w.ws)
+    var oldTags = Model.minimizedOriginTags(w.tags)
+    for (var i = 0; i < oldTags.length; i++) {
+      if (oldTags[i] !== originTag)
+        Hyprland.dispatch("hl.dsp.window.tag({ tag = \"-" + oldTags[i] + "\", " + target + " })")
+    }
+    Hyprland.dispatch("hl.dsp.window.tag({ tag = \"+" + originTag + "\", " + target + " })")
+    Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + Model.MINIMIZED_WORKSPACE + "\", follow = false, " + target + " })")
+    // Focus would otherwise follow the minimized window onto special:minimized.
+    if (Number(w.ws) === root.activeWs)
+      Hyprland.dispatch("hl.dsp.focus({ workspace = \"" + Number(w.ws) + "\" })")
+    placeRefresh.restart()
+  }
+
+  function minimizeActiveWindow() {
+    var focused = root.windows.find(function(w) { return w.focused })
+    if (focused) root.minimizeWindow(focused)
+  }
+
+  function restoreMinimized(w, targetWs) {
+    var live = Model.liveMinimized(w, root.minimizedWindows)
+    if (!live) return
+    var ws = Model.canVisit(targetWs) ? Number(targetWs) : root.activeWs
+    if (!Model.canVisit(ws)) return
+    if (root.agentService) root.agentService.pendingAgentAction = null
+    if (!/^0x[0-9a-f]+$/i.test(live.address)) {
+      if (live.toplevel) live.toplevel.activate()
+      return
+    }
+    var target = "window = \"address:" + live.address + "\""
+    Hyprland.dispatch("hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + target + " })")
+    Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + ws + "\", " + target + " })")
+    scheduleNoAnimUnset(live.address)
+    var oldTags = Model.minimizedOriginTags(live.tags)
+    for (var i = 0; i < oldTags.length; i++)
+      Hyprland.dispatch("hl.dsp.window.tag({ tag = \"-" + oldTags[i] + "\", " + target + " })")
+    Hyprland.dispatch("hl.dsp.focus({ " + target + " })")
+    Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })")
+    placeRefresh.restart()
+  }
+
+  function closeMinimized(w) {
+    var live = Model.liveMinimized(w, root.minimizedWindows)
+    if (live && live.toplevel) live.toplevel.close()
+  }
+
+  // An app in a section: its window there, else a window minimized from that
+  // workspace, else it starts there.
   // shortcut: the app opens on whichever workspace is in front when its window maps; launch through an exec rule if slow starters land elsewhere.
   function activateInSection(item, ws) {
     if (item.windows.length) { root.focusWindow(Model.nextWindow(item.windows)); return }
+    var minimized = Model.minimizedMatch(root.minimizedWindows, item.key, ws, root.activeWs)
+    if (minimized) { root.restoreMinimized(minimized, ws); return }
     if (root.goTo(ws)) root.launch(item.key)
   }
 
-  // An app on the shelf: its window on this workspace, else a new one here.
+  // An app on the shelf: its window on this workspace, else a minimized window
+  // of that app, else a new one here.
   function activateOnShelf(item) {
-    if (item.here.length) root.focusWindow(Model.nextWindow(item.here))
-    else root.launch(item.key)
+    if (item.here.length) { root.focusWindow(Model.nextWindow(item.here)); return }
+    var minimized = Model.minimizedMatch(root.minimizedWindows, item.key, -1, root.activeWs)
+    if (minimized) { root.restoreMinimized(minimized, root.activeWs); return }
+    root.launch(item.key)
   }
 
   // A workspace's label: an empty one starts all of its apps.
@@ -1002,7 +824,7 @@ Item {
     id: monitorRefresh
     interval: 1000
     repeat: true
-    running: root.dockWindows.some(w => w && (w.outputOff || w.menuOpen || w.folderOpen))
+    running: root.sessionLocked || root.dockWindows.some(w => w && (w.outputOff || w.menuOpen || w.folderOpen))
     onTriggered: Hyprland.refreshMonitors()
   }
 
@@ -1010,7 +832,7 @@ Item {
   // screen opens room for it where it would land, the others let go.
   function gridDragMove(screen, x, y) {
     for (const w of root.dockWindows) {
-      if (screen && w.modelData === screen) w.gridMove(Qt.point(x, y - (screen.height - w.height)))
+      if (screen && w.modelData === screen) w.gridMove(w.fromScreen(x, y))
       else w.gridEnd()
     }
   }
@@ -1022,7 +844,7 @@ Item {
   function dropFromGrid(screen, x, y, key) {
     if (!screen || !key) return
     const w = root.dockWindows.find(w => w.modelData === screen)
-    if (w) w.gridDrop(Qt.point(x, y - (screen.height - w.height)), key)
+    if (w) w.gridDrop(w.fromScreen(x, y), key)
   }
 
   function expandPath(path) {
@@ -1056,13 +878,10 @@ Item {
   // Quick Look can take them like any picture.
   readonly property string themeDir: root.stateDir + "/theme"
   property var themeColors: ({})
-  FileView {
+  BoundedFile {
     id: themeColorsFile
     path: root.themeDir + "/colors.toml"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.themeColors = Model.parseThemeColors(text())
+    onSnapshot: function(contents) { root.themeColors = Model.parseThemeColors(contents) }
   }
   function css(c) {
     return "rgb(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + ")"
@@ -1343,41 +1162,40 @@ Item {
   // Queries tailscaled's local Unix socket directly when available (fast, no
   // Go CLI startup) and falls back to `tailscale status --json`.
   property var tailnet: ({ devices: [], fileSharing: false })
-  property string _lastTailnetJson: ""
-  function refreshTailnet() {
-    if (!root.config.tailnet || tailnetProc.running) return
-    tailnetProc.running = true
+  readonly property bool tailnetEnabled: root.config.tailnet
+  onTailnetEnabledChanged: if (!tailnetEnabled) {
+    tailnetRead.active = false
+    root.tailnet = Model.parseTailnet("")
   }
-  Process {
-    id: tailnetProc
-    command: ["sh", "-c",
+  // Release the collector and its raw response after every query, including
+  // a cancellation. Only the displayed device list lives between reads.
+  Loader {
+    id: tailnetRead
+    objectName: "tailnetRead"
+    active: false
+    sourceComponent: LatestProcess {
+      id: request
+      stdout: StdioCollector { id: tailnetOut; waitForEnd: true }
+      onDone: function(ok) {
+        if (root.tailnetEnabled && tailnetRead.item === request) {
+          var next = Model.parseTailnet(ok ? tailnetOut.text : "")
+          if (JSON.stringify(next) !== JSON.stringify(root.tailnet)) root.tailnet = next
+          tailnetRead.active = false
+        }
+      }
+    }
+    onLoaded: item.submit(Model.boundedCommand(["sh", "-c",
       "if [ -S /run/tailscale/tailscaled.sock ] && command -v curl >/dev/null 2>&1; then "
-      + "curl -fsS --max-time 2 --unix-socket /run/tailscale/tailscaled.sock http://local-tailscaled.sock/localapi/v0/status; "
-      + "else exec tailscale status --json; fi"]
-    // Unchanged, the group keeps its icons (a drag may be resting on one).
-    stdout: StdioCollector {
-      id: tailnetOut
-      onStreamFinished: {
-        var txt = String(tailnetOut.text || "")
-        if (txt === root._lastTailnetJson) return
-        root._lastTailnetJson = txt
-        var next = Model.parseTailnet(txt)
-        if (JSON.stringify(next) !== JSON.stringify(root.tailnet)) root.tailnet = next
-      }
-    }
-    onExited: function(code) {
-      if (code !== 0 && root.tailnet.devices.length) {
-        root._lastTailnetJson = ""
-        root.tailnet = Model.parseTailnet("")
-      }
-    }
+      + "exec curl -q -fsS --noproxy '*' --max-time 2 --max-filesize 8388608 "
+      + "--unix-socket /run/tailscale/tailscaled.sock http://local-tailscaled.sock/localapi/v0/status; "
+      + "else exec tailscale status --json; fi"], 8388608, 4))
   }
   Timer {
     interval: 60000
     repeat: true
-    running: root.config.tailnet && root.displayAwake
+    running: root.tailnetEnabled && root.displayAwake
     triggeredOnStart: true
-    onTriggered: root.refreshTailnet()
+    onTriggered: tailnetRead.active = true
   }
 
   // Omarchy's Files opens a machine over sftp; without it a click copies.
@@ -1432,6 +1250,8 @@ Item {
   }
 
   function setOption(name, value) {
+    // The bar may have moved since a menu was opened.
+    if (name === "position" && !root.positions.includes(value)) return false
     return root.writeConfig(function(raw) {
       raw[name] = value
       // Older configs may still have a border saved while the background is off.
@@ -1441,55 +1261,228 @@ Item {
   }
 
   // ---- Omarchy's own dock ---------------------------------------------------
-  // Both docks sit at the bottom edge, so the settings can turn Omarchy's off.
-  // Turning it off remembers its visibility in our config to bring it back.
+  // Read before offering a choice and again after each operation. Only an
+  // explicit user action can start a write to Omarchy's shared configuration.
   property string omarchyDockVisibility: ""
+  property string omarchyDockBackground: ""
+  property var omarchyDockPluginEnabled: null
+  property var omarchyDockPluginLoaded: null
+  property bool omarchyDockReady: false
+  readonly property var omarchyDockInfo: Model.omarchyDockState(omarchyDockPluginEnabled, omarchyDockVisibility, omarchyDockPluginLoaded)
+  readonly property bool omarchyDockActive: omarchyDockReady && omarchyDockInfo.active
+  readonly property string omarchyDockChoice: omarchyDockInfo.choice
+  property var dockChange: null
+  // One-shot consent for users who provision Spacedock before enabling it.
+  // Never infer consent from a missing file or an older configuration.
+  property bool hideOnSetup: false
+  property bool readingDock: false
+  readonly property bool omarchyDockBusy: readingDock || !!dockChange
 
   function refreshOmarchyDock() {
-    if (!omarchyDockProc.running) omarchyDockProc.running = true
+    if (root.readingDock || (root.dockChange && !root.dockChange.verifying && !root.dockChange.checking)) return
+    root.readingDock = true
+    var script = decodeURIComponent(Qt.resolvedUrl("scripts/dock-state.sh").toString().replace(/^file:\/\//, ""))
+    dockRead.submit(["/usr/bin/timeout", "-k", "1", "6", "bash", script])
   }
 
-  function setOmarchyDock(on) {
-    var mode = Model.omarchyDockMode(on, settings.value.omarchyDockRestore)
-    if (!on && Model.omarchyDockModes.indexOf(root.omarchyDockVisibility) >= 0) {
-      var previous = root.omarchyDockVisibility
-      settings.change({ omarchyDockRestore: previous }, function() { root.applyDockMode(mode) })
+  LatestProcess {
+    id: dockRead
+    stdout: StdioCollector { id: dockReply; waitForEnd: true }
+    onDone: function(ok) {
+      var rows = ok ? dockReply.text.split("\n") : []
+      root.omarchyDockVisibility = rows.shift() || ""
+      root.omarchyDockBackground = rows.shift() || ""
+      root.omarchyDockPluginLoaded = ok ? rows.shift() === "true" : null
+      root.omarchyDockPluginEnabled = Model.parsePluginEnabled(rows.join("\n"), "omarchy.dock")
+      root.omarchyDockReady = true
+      root.readingDock = false
+      var change = root.dockChange
+      if (!change) {
+        var hide = root.hideOnSetup
+        root.hideOnSetup = false
+        if (hide && !root.sessionLocked && !root.onboardingDismissed && !root.config.onboardingSeen && root.omarchyDockActive)
+          root.setOmarchyDockMode("off", true)
+        return
+      }
+      if (change.checking) {
+        change.checking = false
+        if (!ok || change.beforeVisibility !== root.omarchyDockVisibility
+            || change.beforeBackground !== root.omarchyDockBackground
+            || change.beforeEnabled !== root.omarchyDockPluginEnabled
+            || (change.welcome && !root.omarchyDockPluginLoaded)) {
+          root.dockChange = null
+          Quickshell.execDetached(["omarchy-notification-send", root.t("settings.dockFailed")])
+          return
+        }
+        root.saveDockPatch(change.prePatch, root.nextDockStep)
+        return
+      }
+      if (change.ensureActive && root.omarchyDockInfo.needsRestart && !change.retried) {
+        change.retried = true
+        dockRetry.restart()
+        return
+      }
+      if (!ok || change.failed || root.omarchyDockChoice !== change.target
+          || root.omarchyDockPluginEnabled !== (change.target !== "minimize")
+          || root.omarchyDockVisibility !== change.visibility || root.omarchyDockBackground !== change.background
+          || root.omarchyDockPluginLoaded !== root.omarchyDockPluginEnabled) {
+        root.dockChange = null
+        Quickshell.execDetached(["omarchy-notification-send",
+          root.t(root.omarchyDockInfo.needsRestart ? "settings.dockUnavailable" : "settings.dockFailed")])
+        return
+      }
+      if (change.welcome && !root.onboardingDismissed) {
+        change.postPatch.onboardingAutoHid = change.target === "off"
+        if (change.target !== "off") change.postPatch.onboardingSeen = true
+      }
+      root.saveDockPatch(change.postPatch, function() { root.dockChange = null })
+    }
+  }
+
+  function saveDockPatch(patch, done) {
+    if (!Object.keys(patch).length) { done(); return }
+    // A queued save can fail later (for example after an external edit).
+    var cancel = function() {
+      root.dockChange = null
+      root.refreshOmarchyDock()
+    }
+    if (!settings.change(patch, done, cancel)) cancel()
+  }
+
+  function setOmarchyDockMode(target, welcome) {
+    if (root.omarchyDockBusy || !root.omarchyDockReady || Model.OMARCHY_DOCK_CHOICES.indexOf(target) < 0) return
+    var info = root.omarchyDockInfo
+    if (!info.known || root.omarchyDockPluginEnabled === null) return
+    if (target === info.choice && !info.needsRestart && !info.needsPluginEnable
+        && !(target === "minimize" && root.omarchyDockBackground !== "none")) return
+    var plan = Model.omarchyDockPlan(target, {
+      visibility: root.omarchyDockVisibility,
+      background: root.omarchyDockBackground,
+      pluginEnabled: root.omarchyDockPluginEnabled,
+      savedMode: settings.value.omarchyDockRestore,
+      savedBg: settings.value.omarchyDockBackgroundRestore
+    })
+    if (welcome && settings.value.onboardingHideDock === true) plan.prePatch.onboardingHideDock = false
+    plan.target = target
+    plan.welcome = !!welcome
+    plan.visibility = root.omarchyDockVisibility
+    plan.background = root.omarchyDockBackground
+    for (var step of plan.steps) {
+      if (step[1] === "dock") plan[step[2]] = step[3]
+    }
+    // A settings page or a welcome card can stay open across an external
+    // change. Recheck before saving a restore point or issuing any writes.
+    plan.checking = true
+    plan.beforeVisibility = root.omarchyDockVisibility
+    plan.beforeBackground = root.omarchyDockBackground
+    plan.beforeEnabled = root.omarchyDockPluginEnabled
+    root.dockChange = plan
+    root.refreshOmarchyDock()
+  }
+
+  function nextDockStep() {
+    var change = root.dockChange
+    if (!change) return
+    if (change.failed || !change.steps.length) {
+      change.verifying = true
+      root.refreshOmarchyDock()
       return
     }
-    root.applyDockMode(mode)
+    dockWrite.submit(["/usr/bin/timeout", "-k", "1", "8"].concat(change.steps.shift()))
   }
 
-  function applyDockMode(mode) {
-    root.omarchyDockVisibility = mode
-    omarchyDockSet.command = ["omarchy", "dock", "visibility", mode]
-    omarchyDockSet.running = true
-  }
-
-  Process {
-    id: omarchyDockProc
-    command: ["omarchy", "dock", "visibility"]
-    stdout: StdioCollector {
-      onStreamFinished: root.omarchyDockVisibility = String(this.text || "").trim()
+  // Omarchy's plugin and dock commands use different writers for shell.json.
+  // Allow the host's async write to settle before the next change or read.
+  Timer { id: dockStep; interval: 200; onTriggered: root.nextDockStep() }
+  Timer { id: dockRetry; interval: 350; onTriggered: root.refreshOmarchyDock() }
+  LatestProcess {
+    id: dockWrite
+    onDone: function(ok) {
+      if (!ok) root.dockChange.failed = true
+      dockStep.restart()
     }
   }
 
-  Process {
-    id: omarchyDockSet
-    onExited: root.refreshOmarchyDock()
+  // ---- one-time onboarding popover ----------------------------------------
+
+  property bool onboardingDismissed: false
+  property bool onboardingReady: false
+  readonly property bool onboardingHidden: root.config.onboardingAutoHid && omarchyDockPluginEnabled === true
+    && omarchyDockVisibility === "off"
+  // Latch the monitor where onboarding first appears so focus shifts across
+  // displays never teleport the popover; only re-pick if that display leaves.
+  property string onboardingScreen: ""
+  function _pickOnboardingScreen() {
+    var screens = Quickshell.screens
+    if (root.onboardingScreen) {
+      for (var s = 0; s < screens.length; s++) {
+        if (screens[s] && screens[s].name === root.onboardingScreen) return
+      }
+    }
+    var m = Hyprland.focusedMonitor
+    if (m && m.name && m.name !== "FALLBACK") {
+      root.onboardingScreen = m.name
+      return
+    }
+    for (var i = 0; i < screens.length; i++) {
+      if (screens[i] && screens[i].name && screens[i].name !== "FALLBACK") {
+        root.onboardingScreen = screens[i].name
+        return
+      }
+    }
+    root.onboardingScreen = ""
+  }
+  readonly property bool onboardingVisible: settings.loaded
+    && onboardingReady
+    && !root.config.onboardingSeen
+    && !onboardingDismissed
+    && root.omarchyDockReady
+    && !root.omarchyDockBusy
+    && root.omarchyDockInfo.known
+  onOnboardingVisibleChanged: if (onboardingVisible) root._pickOnboardingScreen()
+  Connections {
+    target: Quickshell
+    ignoreUnknownSignals: true
+    function onScreensChanged() { if (root.onboardingVisible) root._pickOnboardingScreen() }
+  }
+
+  Timer {
+    id: onboardingDelay
+    interval: 600
+    repeat: false
+    onTriggered: root.onboardingReady = true
+  }
+
+  function dismissOnboarding() {
+    if (root.onboardingDismissed && root.config.onboardingSeen && !root.config.onboardingAutoHid) return
+    root.onboardingDismissed = true
+    var patch = {}
+    if (!root.config.onboardingSeen) patch.onboardingSeen = true
+    if (settings.value.onboardingHideDock === true) patch.onboardingHideDock = false
+    if (root.config.onboardingAutoHid) patch.onboardingAutoHid = false
+    if (Object.keys(patch).length) settings.change(patch)
   }
 
   // The first time the plugin runs, before any settings file exists, the
   // shelf starts with the apps pinned to Omarchy's dock, in its order.
+  // Latch the import across early saves (such as dismissing onboarding) so
+  // pins are still imported unless the user already edited pins.
   readonly property bool firstRun: settings.loaded && settings.revision === "missing"
-  onFirstRunChanged: if (firstRun && !shelfImport.running) shelfImport.running = true
+  property bool _firstRunImport: false
+  onFirstRunChanged: if (firstRun) {
+    root._firstRunImport = true
+    if (!shelfImport.running) shelfImport.running = true
+  }
   Process {
     id: shelfImport
-    command: ["omarchy", "dock", "pinned"]
+    command: Model.boundedCommand(["omarchy", "dock", "pinned"], 65536, 4)
     stdout: StdioCollector {
       onStreamFinished: {
-        var ids = Model.omarchyPins(this.text)
-        // Anything saved meanwhile, a pin included, wins over the import.
-        if (ids.length && root.firstRun && !settings.value.pins)
+        var ids = this.text.length < 65537 ? Model.omarchyPins(this.text) : []
+        var shouldImport = root._firstRunImport
+        root._firstRunImport = false
+        // Anything saved meanwhile to pins wins over the import.
+        if (ids.length && shouldImport && !settings.value.pins)
           settings.change({ pins: { shelf: ids } })
       }
     }
@@ -1517,11 +1510,15 @@ Item {
 
   property bool settingsOpen: false
   property string settingsPage: "appearance"
-  onSettingsOpenChanged: if (settingsOpen) iconSet.refreshSets()
+  onSettingsOpenChanged: if (settingsOpen) {
+    iconSet.refreshSets()
+    if (settings.loaded && !root.config.onboardingSeen) root.dismissOnboarding()
+  }
 
   IpcHandler {
     target: "spacedock"
     function apps(): void { appGrid.toggle() }
+    function minimize(): void { root.minimizeActiveWindow() }
     function settings(): void { root.settingsOpen = !root.settingsOpen }
     function settingsPage(page: string): void {
       if (page === "tailnet") page = "extras"

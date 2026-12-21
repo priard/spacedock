@@ -15,7 +15,7 @@ function group(key, count, options = {}) {
 function input(available, options = {}) {
   return {
     available, size: 36, scale: 1, md: 6, sm: 4, xs: 3, hot: "",
-    button: false, trash: false, folders: 0, drives: 0,
+    button: false, trash: false, folders: 0, drives: 0, minimized: 0,
     sections: [group("1", 4, { active: true, pins: 2 }), group("2", 3)],
     shelf: group("shelf", 0), tailnet: group("tailnet", 0),
     ...options
@@ -24,12 +24,12 @@ function input(available, options = {}) {
 
 test("unconstrained geometry includes every gap, separator, label and stack", () => {
   const p = Fit.plan(input(4000, {
-    button: true, folders: 2, drives: 2, trash: true, shelf: group("shelf", 2),
+    button: true, folders: 2, drives: 2, minimized: 2, trash: true, shelf: group("shelf", 2),
     tailnet: group("tailnet", 3, { folded: true })
   }))
   const row = n => n * 48 + (n - 1) * 6
   const sections = (20 + 8) * 2 + row(4) + 4 + row(3) + 3
-  const strip = [48, 1, row(2), 1, sections, 1, 48, 48, 1, 48, 1, 48, 48, 1, 48]
+  const strip = [48, 1, row(2), 1, sections, 1, 48, 48, 1, 48, 1, 48, 48, 1, row(2), 1, 48]
   assert.equal(p.width, 8 + strip.reduce((a, b) => a + b) + (strip.length - 1) * 4)
   assert.equal(p.level, 0)
   assert.deepEqual(p.ids, ["1", "2"])
@@ -144,7 +144,7 @@ test("every hidden app, number, folder, drive, device and control is reachable e
     for (let w = 1; w <= 3800; w += 17) {
       const i = input(w, {
         scale, size: Math.round(50 * scale), md: Math.round(7 * scale), sm: Math.round(4 * scale),
-        button: true, folders: 6, drives: 5, trash: true, hot: "tailnet",
+        button: true, folders: 6, drives: 5, minimized: 4, trash: true, hot: "tailnet",
         sections: Array.from({ length: 12 }, (_, n) =>
           group(String(n + 1), n, { pins: n >> 1, active: n === 7, folded: n === 3 })),
         shelf: group("shelf", 11), tailnet: group("tailnet", 9, { visit: 0 })
@@ -162,7 +162,7 @@ test("every hidden app, number, folder, drive, device and control is reachable e
         assert.equal(p.rows[g.key].count + hiddenItems.length, g.count)
         assert.ok(hiddenItems.every((e, n) => e.index === p.rows[g.key].count + n))
       }
-      for (const [kind, field] of [["button", "button"], ["trash", "trash"], ["folder", "folders"], ["drive", "drives"]])
+      for (const [kind, field] of [["button", "button"], ["trash", "trash"], ["folder", "folders"], ["drive", "drives"], ["minimized", "minimized"]])
         assert.equal(hidden.filter(e => e.kind === kind).length + Number(p[field]), Number(i[field]))
     }
   }

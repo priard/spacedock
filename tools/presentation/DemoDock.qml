@@ -22,7 +22,7 @@ Dock.DockWindow {
   exclusionMode: ExclusionMode.Ignore
   exclusiveZone: -1
   margins.bottom: 44
-  readonly property real midY: screen.height - margins.bottom - bottomGap - dockHeight/2
+  readonly property real midY: screen.height - margins.bottom - edgeGap - dockThickness/2
   function local(x, y) { return Qt.point(x, y - screen.height + margins.bottom + height) }
   function locate(test, root = contentItem) {
     if (test(root)) return root

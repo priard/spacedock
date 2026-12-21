@@ -17,7 +17,7 @@ Item {
   readonly property bool collapsed: plan.folded
 
   visible: plan.count > 0 && devices.length > 0
-  implicitHeight: dockWindow.slotSize
+  implicitHeight: dockWindow.vertical ? length : dockWindow.slotSize
   // As on the shelf: only the folding animates.
   property real progress: collapsed ? 0 : 1
   readonly property real unfold: dockWindow.animateFold ? progress : collapsed ? 0 : 1
@@ -31,14 +31,16 @@ Item {
   readonly property real reveal: dockWindow.fitFrozen ? (collapsed ? 0 : 1) : fade
   Behavior on fade { enabled: !group.dockWindow.snapFit; NumberAnimation { duration: group.dock.duration(180) } }
   readonly property int rowWidth: Fit.rowWidth(dockWindow.fit, Math.min(plan.count, devices.length))
-  implicitWidth: Math.round(dockWindow.slotSize + (rowWidth - dockWindow.slotSize) * unfold)
+  implicitWidth: dockWindow.vertical ? dockWindow.slotSize : length
+  readonly property int length: Math.round(dockWindow.slotSize + (rowWidth - dockWindow.slotSize) * unfold)
   clip: unfold < 1
 
   HoverHandler { id: groupHover }
   Timer { running: groupHover.hovered && group.dockWindow.canDwell; interval: 450; onTriggered: group.dockWindow.dwell(group) }
 
-  Row {
+  DockRow {
     id: row
+    vertical: group.dockWindow.vertical
     spacing: group.dockWindow.iconGap
     // Folded, the machines under the mark take no hover, clicks or drops.
     // Let a drag enter a visible icon during an automatic unfold.
@@ -149,19 +151,21 @@ Item {
 
     SmoothIcon {
       anchors.centerIn: parent
-      anchors.verticalCenterOffset: device.hovered && device.hoverStyle === "lift" ? -Math.round(group.dockWindow.iconSize * 0.18) : 0
+      transformOrigin: group.dockWindow.popOrigin
+      property real lift: device.hovered && device.hoverStyle === "lift" ? Math.round(group.dockWindow.iconSize * 0.18) : 0
+      anchors.horizontalCenterOffset: lift * group.dockWindow.inwardX
+      anchors.verticalCenterOffset: lift * group.dockWindow.inwardY
+      Behavior on lift { NumberAnimation { duration: group.dock.duration(140); easing.type: Easing.OutCubic } }
       width: group.dockWindow.iconSize
       height: width
       sourceSize: Qt.size(width * 2, height * 2)
       fillMode: Image.PreserveAspectFit
       source: group.dock.deviceIconSource(device.modelData.os)
-      transformOrigin: Item.Bottom
       // A drag of files it cannot take (Taildrop off for it) dims it.
       opacity: device.dropOver && !device.dropOk ? 0.3 : 1
       scale: device.dropOk ? 1.2 : device.hovered && device.hoverStyle === "scale" ? 1.15 : 1
       Behavior on scale { NumberAnimation { duration: group.dock.duration(120); easing.type: Easing.OutCubic } }
       Behavior on opacity { NumberAnimation { duration: group.dock.duration(160) } }
-      Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: group.dock.duration(140); easing.type: Easing.OutCubic } }
     }
 
     MouseArea {

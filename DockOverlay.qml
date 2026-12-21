@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
+import qs.Commons
 
 // Lazy overlay window above the dock for popups, workspace previews, context
 // menus, drag ghosts and poof smoke. Created on demand and destroyed once idle
@@ -14,17 +15,56 @@ PanelWindow {
 
   screen: dockWindow.screen
   color: "transparent"
-  WlrLayershell.namespace: "spacedock"
+  // Popups overlap app windows even when the dock reserves its own space.
+  WlrLayershell.namespace: "spacedock-overlay"
   WlrLayershell.layer: WlrLayer.Top
   // Keep the grab through » and its context menus. Exclusive ends the grab.
   readonly property bool wantsKeyboard: !dockWindow.obscured && (dockWindow.folderOpen || dockWindow.menuOpen)
   WlrLayershell.keyboardFocus: wantsKeyboard ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-  anchors { bottom: true; left: true; right: true }
-  implicitHeight: dockWindow.dockExtent + dockWindow.popupRoom
+  anchors {
+    top: dockWindow.position !== "bottom"
+    bottom: dockWindow.position !== "top"
+    left: dockWindow.position !== "right"
+    right: dockWindow.position !== "left"
+  }
+  readonly property bool vertical: dockWindow.vertical
+  implicitWidth: vertical ? dockWindow.dockExtent + dockWindow.popupRoom : 0
+  implicitHeight: vertical ? 0 : dockWindow.dockExtent + dockWindow.popupRoom
   exclusionMode: ExclusionMode.Ignore
 
-  readonly property real dockTopY: overlay.height - dockWindow.dockTopFromBottom
-  readonly property real dockYOffset: overlay.height - dockWindow.height
+  // Unlike the dock, this surface spans the reserved areas. Map panel
+  // coordinates into it and keep every popup inside the same free rectangle.
+  readonly property int gap: dockWindow.gap
+  readonly property int screenX: screen && dockWindow.position === "right" ? screen.width - width : 0
+  readonly property int screenY: screen && dockWindow.position === "bottom" ? screen.height - height : 0
+  readonly property real dockXOffset: dockWindow.screenX - screenX
+  readonly property real dockYOffset: dockWindow.screenY - screenY
+  function inset(edge, outside) {
+    if (dockWindow.position === edge) return dockWindow.dockExtent
+    const bar = dockWindow.barEdge === edge ? dockWindow.barSize : 0
+    return Math.max(0, bar - outside)
+  }
+  readonly property real minX: gap + inset("left", screenX)
+  readonly property real minY: gap + inset("top", screenY)
+  readonly property real maxX: width - gap - inset("right", screen ? screen.width - width - screenX : 0)
+  readonly property real maxY: height - gap - inset("bottom", screen ? screen.height - height - screenY : 0)
+  readonly property real roomWidth: Math.max(0, maxX - minX)
+  readonly property real roomHeight: Math.max(0, maxY - minY)
+
+  // Centre on the triggering item along the edge, or use a custom
+  // attachment point for fans, expanding workspaces and the overflow list.
+  function placement(item, anchor, offset, centre) {
+    const w = dockWindow
+    const at = w.startInset + (centre === undefined ? w.itemCentre(w.popupAnchor(anchor)) : centre)
+    const start = Math.round(at - (offset === undefined ? w.lengthOf(item) / 2 : offset))
+    return vertical
+      ? Qt.point(w.leading ? minX : maxX - item.width, Math.max(minY, Math.min(maxY - item.height, start)))
+      : Qt.point(Math.max(minX, Math.min(maxX - item.width, start)), w.leading ? minY : maxY - item.height)
+  }
+  function place(item, compute) {
+    item.x = Qt.binding(function() { return compute().x })
+    item.y = Qt.binding(function() { return compute().y })
+  }
 
   mask: Region {
     item: menuLoader.item && menuLoader.item.visible ? menuLoader.item : null
@@ -32,6 +72,7 @@ PanelWindow {
     Region { item: folderLoader.item && folderLoader.item.visible ? folderLoader.item : null }
     Region { item: quickLookLoader.item && quickLookLoader.item.visible ? quickLookLoader.item : null }
     Region { item: overflowLoader.item }
+    Region { item: onboardingLoader.item && onboardingLoader.item.visible ? onboardingLoader.item : null }
   }
 
   HyprlandFocusGrab {
@@ -47,7 +88,7 @@ PanelWindow {
   Image {
     id: dragGhost
     visible: dockWindow.iconDragging
-    x: dockWindow.dragAt.x - width / 2
+    x: overlay.dockXOffset + dockWindow.dragAt.x - width / 2
     y: overlay.dockYOffset + dockWindow.dragAt.y - height / 2
     width: dockWindow.iconSize
     height: dockWindow.iconSize
@@ -72,8 +113,10 @@ PanelWindow {
     function playReq() {
       var req = overlay.dockWindow.poofRequest
       if (!item || !req) return
-      var y = Math.max(overlay.dockYOffset + req.at.y, overlay.dockWindow.iconSize)
-      item.play(Qt.point(req.at.x, y), req.source)
+      const r = overlay.dockWindow.iconSize
+      const x = Math.max(r, Math.min(overlay.width - r, overlay.dockXOffset + req.at.x))
+      const y = Math.max(r, Math.min(overlay.height - r, overlay.dockYOffset + req.at.y))
+      item.play(Qt.point(x, y), req.source)
       if (!item.visible) overlay.dockWindow.poofRunning = false
     }
     function load() {
@@ -106,21 +149,20 @@ PanelWindow {
     function load() {
       setSource(Qt.resolvedUrl("Preview.qml"), {
         dockWindow: overlay.dockWindow,
+        maxWidth: Qt.binding(function() { return overlay.roomWidth }),
+        maxHeight: Qt.binding(function() { return overlay.roomHeight }),
         section: Qt.binding(function() { return overlay.dockWindow.previewSection })
       })
     }
     onWantedChanged: if (wanted) load(); else setSource("")
     Component.onCompleted: if (wanted && !source.toString()) load()
     onLoaded: {
-      // Over its section as it will be once open: the section opens from its
-      // left edge, which stays put under the pointer.
-      var p = item
-      p.x = Qt.binding(function() {
-        var sec = p.section
-        var atX = sec ? overlay.dockWindow.bodyX + overlay.dockWindow.stripX(sec) + sec.openWidth / 2 : 0
-        return Math.max(overlay.dockWindow.gap, Math.min(overlay.width - p.width - overlay.dockWindow.gap, Math.round(atX - p.width / 2)))
+      const p = item
+      overlay.place(p, function() {
+        const sec = p.section, w = overlay.dockWindow
+        const at = sec ? w.bodyStart + w.stripStart(sec) + sec.openLength / 2 : 0
+        return overlay.placement(p, sec, undefined, at)
       })
-      p.y = Qt.binding(function() { return overlay.dockTopY - p.height - overlay.dockWindow.gap })
     }
   }
 
@@ -136,25 +178,38 @@ PanelWindow {
       setSource(Qt.resolvedUrl("FolderPopup.qml"), {
         dockWindow: overlay.dockWindow,
         folderItem: Qt.binding(function() { return overlay.dockWindow.openFolderItem }),
-        maxHeight: Qt.binding(function() { return overlay.dockTopY - overlay.dockWindow.gap * 2 })
+        maxWidth: Qt.binding(function() { return overlay.roomWidth }),
+        maxHeight: Qt.binding(function() { return overlay.roomHeight })
       })
     }
     onWantedChanged: if (wanted && !source.toString()) load()
     Component.onCompleted: if (wanted && !source.toString()) load()
     onLoaded: {
-      var pop = item
-      pop.x = Qt.binding(function() {
-        var _x = overlay.dockWindow.bodyX
-        var anchor = overlay.dockWindow.popupAnchor(pop.folderItem)
-        var at = anchor ? anchor.mapToItem(overlay.dockWindow.contentItem, anchor.width / 2, 0) : Qt.point(0, 0)
-        return Math.max(overlay.dockWindow.gap, Math.min(overlay.width - pop.width - overlay.dockWindow.gap, Math.round(at.x - pop.anchorX)))
+      const pop = item
+      overlay.place(pop, function() {
+        return overlay.placement(pop, pop.folderItem, overlay.vertical ? pop.height / 2 : pop.anchorX)
       })
-      pop.y = Qt.binding(function() { return overlay.dockTopY - pop.height - overlay.dockWindow.gap })
     }
   }
 
-  // Prefer the top when it fits. In tight spaces compare the available
-  // height above the caption with the width beside the folder.
+  // Quick Look uses the largest useful space next to the open folder,
+  // favouring the inward direction when it can show a full thumbnail.
+  readonly property var lookRoom: {
+    const fp = folderLoader.item
+    if (!fp || !fp.lookEntry) return null
+    const sides = [
+      { edge: "left", width: fp.x - gap - minX, height: roomHeight },
+      { edge: "right", width: maxX - fp.x - fp.width - gap, height: roomHeight },
+      { edge: "top", width: roomWidth, height: fp.y - gap - minY },
+      { edge: "bottom", width: roomWidth, height: maxY - fp.y - fp.height - gap }
+    ]
+    const inward = vertical ? (dockWindow.leading ? "right" : "left") : (dockWindow.leading ? "bottom" : "top")
+    function score(side) {
+      const size = Math.min(side.width, side.height - 44)
+      return side.edge === inward && size >= 216 ? Infinity : size
+    }
+    return sides.reduce(function(best, side) { return score(side) > score(best) ? side : best })
+  }
   Loader {
     id: quickLookLoader
     readonly property bool wanted: !!folderLoader.item && folderLoader.item.visible && !!folderLoader.item.lookEntry
@@ -162,6 +217,8 @@ PanelWindow {
     function load() {
       setSource(Qt.resolvedUrl("QuickLook.qml"), {
         dock: overlay.dock,
+        maxW: Qt.binding(function() { return overlay.lookRoom ? Math.min(900, overlay.lookRoom.width) : 0 }),
+        maxH: Qt.binding(function() { return overlay.lookRoom ? overlay.lookRoom.height : 0 }),
         entry: Qt.binding(function() {
           var fp = folderLoader.item
           return fp && fp.visible ? fp.lookEntry : null
@@ -171,33 +228,16 @@ PanelWindow {
     onWantedChanged: if (wanted) load(); else setSource("")
     Component.onCompleted: if (wanted && !source.toString()) load()
     onLoaded: {
-      var ql = item
-      function metrics() {
-        var fp = folderLoader.item
-        var above = fp ? Math.max(0, fp.roomHeight - fp.height - fp.gap) : 0
-        var sideRoom = fp ? Math.max(0, Math.max(fp.x, overlay.width - fp.x - fp.width) - fp.gap * 2) : 0
-        var onTop = above >= 260 || above - ql.captionH > sideRoom
-        return { fp: fp, above: above, sideRoom: sideRoom, onTop: onTop }
-      }
-      ql.maxW = Qt.binding(function() {
-        var m = metrics()
-        return m.onTop ? Math.min(overlay.width * 0.5, 900) : Math.min(m.sideRoom, 900)
-      })
-      ql.maxH = Qt.binding(function() {
-        var m = metrics()
-        return m.onTop ? m.above : m.fp ? m.fp.roomHeight : 0
-      })
-      ql.x = Qt.binding(function() {
-        var m = metrics(), fp = m.fp
-        if (!fp) return 0
-        return m.onTop
-          ? Math.max(overlay.dockWindow.gap, Math.min(overlay.width - ql.width - overlay.dockWindow.gap, fp.x + fp.anchorX - ql.width / 2))
-          : fp.x >= overlay.width - fp.x - fp.width ? fp.x - ql.width - overlay.dockWindow.gap
-          : fp.x + fp.width + overlay.dockWindow.gap
-      })
-      ql.y = Qt.binding(function() {
-        var m = metrics(), fp = m.fp
-        return !fp ? 0 : m.onTop ? fp.y - ql.height - overlay.dockWindow.gap : overlay.dockTopY - ql.height - overlay.dockWindow.gap
+      const ql = item
+      overlay.place(ql, function() {
+        const fp = folderLoader.item, side = overlay.lookRoom
+        if (!fp || !side) return Qt.point(0, 0)
+        const x = side.edge === "left" ? fp.x - ql.width - overlay.gap
+          : side.edge === "right" ? fp.x + fp.width + overlay.gap : fp.x + fp.anchorX - ql.width / 2
+        const y = side.edge === "top" ? fp.y - ql.height - overlay.gap
+          : side.edge === "bottom" ? fp.y + fp.height + overlay.gap : fp.y + (fp.height - ql.height) / 2
+        return Qt.point(Math.max(overlay.minX, Math.min(overlay.maxX - ql.width, Math.round(x))),
+          Math.max(overlay.minY, Math.min(overlay.maxY - ql.height, Math.round(y))))
       })
     }
   }
@@ -212,22 +252,18 @@ PanelWindow {
     function load() {
       setSource(Qt.resolvedUrl("OverflowMenu.qml"), {
         dockWindow: overlay.dockWindow,
-        maxWidth: Qt.binding(function() { return overlay.width - 2 * dockWindow.gap }),
-        maxHeight: Qt.binding(function() {
-          return Math.min(overlay.dockTopY, dockWindow.screen ? dockWindow.screen.height - dockWindow.dockTopFromBottom : overlay.dockTopY)
-            - 2 * dockWindow.gap
-        })
+        maxWidth: Qt.binding(function() { return overlay.roomWidth }),
+        maxHeight: Qt.binding(function() { return overlay.roomHeight })
       })
     }
     onWantedChanged: if (wanted) load(); else setSource("")
     Component.onCompleted: if (wanted && !source.toString()) load()
     onLoaded: {
-      var om = item
-      om.x = Qt.binding(function() {
-        return Math.max(dockWindow.gap, Math.min(overlay.width - om.width - dockWindow.gap,
-          dockWindow.bodyX + dockWindow.stripX(dockWindow.overflowButton) + dockWindow.overflowButton.width - om.width))
+      const om = item
+      overlay.place(om, function() {
+        const w = overlay.dockWindow, button = w.overflowButton
+        return overlay.placement(om, button, w.lengthOf(om) - w.lengthOf(button) / 2)
       })
-      om.y = Qt.binding(function() { return overlay.dockTopY - om.height - dockWindow.gap })
     }
   }
 
@@ -251,5 +287,40 @@ PanelWindow {
       }
     }
     Component.onCompleted: if (wanted && !source.toString()) load()
+  }
+
+  // ---- one-time onboarding popover ----------------------------------------
+
+  Loader {
+    id: onboardingLoader
+    readonly property bool wanted: dockWindow.onboardingOpen
+    z: 9
+    function load() {
+      setSource(Qt.resolvedUrl("OnboardingPopup.qml"), {
+        dockWindow: overlay.dockWindow,
+        maxWidth: Qt.binding(function() { return overlay.roomWidth }),
+        maxHeight: Qt.binding(function() { return overlay.roomHeight })
+      })
+    }
+    onWantedChanged: if (wanted) load(); else setSource("")
+    Component.onCompleted: if (wanted && !source.toString()) load()
+    onLoaded: {
+      const card = item
+      overlay.place(card, function() {
+        const w = overlay.dockWindow, btn = w.appsAnchor
+        if (btn && btn.visible) {
+          const offset = Math.max(w.lengthOf(btn) / 2, Math.round(24 * Style.fontScale))
+          return overlay.placement(card, btn, offset)
+        }
+        return overlay.placement(card, w.bodyItem, 0, w.bodyStart)
+      })
+      card.anchorOffset = Qt.binding(function() {
+        const w = overlay.dockWindow, btn = w.appsAnchor
+        const target = btn && btn.visible
+          ? w.startInset + w.itemCentre(w.popupAnchor(btn))
+          : w.startInset + w.bodyStart + w.slotSize / 2
+        return target - (overlay.vertical ? card.y : card.x)
+      })
+    }
   }
 }

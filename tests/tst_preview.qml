@@ -12,7 +12,7 @@ Item {
     property int x: 0
     property int y: 0
     property real scale: 1
-    property var lastIpcObject: ({ dpmsStatus: true })
+    property var lastIpcObject: ({ solitaryBlockedBy: [], dpmsStatus: true })
   }
   Output { id: a; name: "DP-1" }
   Output { id: b; name: "DP-2" }
@@ -61,12 +61,12 @@ Item {
       compare(preview.layout.length, 6)
     }
 
-    function reply(dock, source, code = 0) {
+    function reply(dock, source, code = 0, blockers = []) {
       const query = Hyprland.query
       query.running = false
       query.stdout.text = JSON.stringify([
-        { name: "DP-1", id: 0, dpmsStatus: dock },
-        { name: "DP-2", id: 1, dpmsStatus: source }
+        { name: "DP-1", id: 0, solitaryBlockedBy: [], dpmsStatus: dock },
+        { name: "DP-2", id: 1, solitaryBlockedBy: blockers, dpmsStatus: source }
       ])
       query.exited(code, 0)
     }
@@ -77,8 +77,8 @@ Item {
       show(2, b)
       pending()
       // The cache still says both are awake well past the hover delay.
-      a.lastIpcObject = { dpmsStatus: true }
-      b.lastIpcObject = { dpmsStatus: true }
+      a.lastIpcObject = { solitaryBlockedBy: [], dpmsStatus: true }
+      b.lastIpcObject = { solitaryBlockedBy: [], dpmsStatus: true }
       wait(200)
       compare(Hyprland.starts, 0)
       compare(Hyprland.queries, 1)
@@ -102,7 +102,7 @@ Item {
       reply(true, true)
       waitUntil(() => Hyprland.streams === 4)
       panel.windows = panel.windows.map(w => Object.assign({}, w, { at: [w.at[0], 80] }))
-      replacement.lastIpcObject = { dpmsStatus: true }
+      replacement.lastIpcObject = { solitaryBlockedBy: [], dpmsStatus: true }
       pending(4)
       reply(true, true)
       compare(Hyprland.starts, 4)
@@ -123,7 +123,7 @@ Item {
       waitUntil(() => Hyprland.streams === 4)
       a.lastIpcObject = {}
       waitUntil(() => Hyprland.streams === 0)
-      a.lastIpcObject = { dpmsStatus: true }
+      a.lastIpcObject = { solitaryBlockedBy: [], dpmsStatus: true }
       pending()
       reply(true, true)
       waitUntil(() => Hyprland.streams === 4)
@@ -137,6 +137,23 @@ Item {
       wait(180)
       compare(Hyprland.refreshes, checks)
       compare(Hyprland.queries, queries)
+    }
+
+    function test_lock_without_dpms() {
+      Quickshell.screens = [a, b]
+      Hyprland.monitors = { values: [a, b] }
+      show(2, b)
+      pending()
+      reply(true, true)
+      pending(4)
+      reply(true, true, 0, ["LOCK"])
+      pending()
+      reply(true, true, 0, ["WORKSPACE"])
+      pending()
+      reply(true, true)
+      waitUntil(() => Hyprland.streams === 4)
+      preview.section = null
+      waitUntil(() => Hyprland.streams === 0)
     }
 
     function test_renewal() {

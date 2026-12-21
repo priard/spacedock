@@ -7,14 +7,67 @@ import qs.Commons as Commons
 import "Model.js" as Model
 import "DockFit.js" as Fit
 
-// One screen's dock along the bottom edge: the menu button, the shelf, a
-// section per workspace, then the folders. The window is taller than the
-// dock to leave room for the menu and the name above it; the mask lets
-// clicks through everywhere else.
+// The permanent panel holds the dock and tooltip. The lazy overlay shares
+// its edge and opens toward the centre of this screen.
 PanelWindow {
   id: window
 
   property var dock: null
+
+  readonly property string position: dock.position || dock.config.position
+  readonly property bool vertical: position === "left" || position === "right"
+  readonly property bool leading: position === "left" || position === "top"
+  readonly property int inward: leading ? 1 : -1
+  readonly property int inwardX: vertical ? inward : 0
+  readonly property int inwardY: vertical ? 0 : inward
+  readonly property int popOrigin: vertical ? (leading ? Item.Left : Item.Right)
+    : (leading ? Item.Top : Item.Bottom)
+
+  // Fit, folding and reordering operate along the dock. Only distances
+  // perpendicular to it change sign between opposite edges.
+  function along(p) { return vertical ? p.y : p.x }
+  function across(p) { return vertical ? p.x : p.y }
+  function lengthOf(item) { return vertical ? item.height : item.width }
+  function pointAt(along, across) { return vertical ? Qt.point(across, along) : Qt.point(along, across) }
+  // Resizing the cross axis can happen synchronously inside a refit.
+  // Listen only to the dimension that supplies the available length.
+  property int panelLength: 0
+  onWidthChanged: if (ready && !vertical) panelLength = width
+  onHeightChanged: if (ready && vertical) panelLength = height
+  onVerticalChanged: if (ready) panelLength = lengthOf(window)
+  readonly property int panelDepth: vertical ? width : height
+  readonly property int screenDepth: screen ? (vertical ? screen.width : screen.height) : 1080
+  readonly property int barSize: dock.bar && screen
+    ? (dock.bar.barSizes?.[screen.name] || dock.bar.barSize || 0) : 0
+  // The compositor may shorten the surface at the bar. Grid and overlay
+  // points use the whole output, including that reserved space.
+  readonly property int startInset: {
+    if (!screen) return 0
+    const spare = lengthOf(screen) - panelLength
+    const reserved = monitor?.lastIpcObject?.reserved
+    if (barEdge === (vertical ? "bottom" : "right")) return 0
+    const barFirst = barEdge === (vertical ? "top" : "left")
+    const inset = barFirst && barSize ? barSize : reserved?.[vertical ? 1 : 0] || 0
+    return Math.max(0, Math.min(spare, inset))
+  }
+  readonly property int screenX: vertical ? (leading ? 0 : screenDepth - width) : startInset
+  readonly property int screenY: vertical ? startInset : (leading ? 0 : screenDepth - height)
+  function fromScreen(x, y) { return Qt.point(x - screenX, y - screenY) }
+
+  onPositionChanged: if (ready) {
+    resetInteraction()
+    anchorItem = null
+    centring = 1
+    lastDwell = -100
+    openItems = []
+    hotKey = ""
+    heldSlotSize = 0
+    // Show the destination briefly even when the new edge is covered.
+    revealed = !obscured
+    if (autohide === "smart") zoneSettle.restart()
+  }
+  readonly property string barEdge: dock.barEdge || ""
+  onBarEdgeChanged: if (ready && menuOpen) closeMenu()
 
   readonly property var monitor: screen
     ? Hyprland.monitors.values.find(function(m) { return m && m.name === window.screen.name }) || null : null
@@ -40,7 +93,9 @@ PanelWindow {
     || monitor?.lastIpcObject?.disabled === true
   // Also hide the input strip and release any popup's focus grab.
   readonly property bool obscured: outputOff || fullscreen || Model.scratchpadOpen(monitor)
-  onObscuredChanged: if (obscured) {
+  onObscuredChanged: if (obscured) resetInteraction()
+  function resetInteraction() {
+    window.closePreview()
     revealTimer.stop()
     window.hovered = null
     window.revealed = false
@@ -64,35 +119,44 @@ PanelWindow {
   readonly property int slotSize: fit.slot
   // Between apps in a row, so their icons do not run together.
   readonly property int iconGap: fit.iconGap
-  readonly property int dockHeight: Math.max(slotSize, heldHeight) + gap * 2
+  readonly property int dockThickness: Math.max(slotSize, heldSlotSize) + gap * 2
   // Density controls the space inside the dock. Its distance from the
   // screen edge stays the same as the icons expand and contract.
-  readonly property int bottomGap: Math.max(4, Style.spacing.md - 1)
-  readonly property int dockExtent: dockHeight + bottomGap
+  readonly property int edgeGap: Math.max(4, Style.spacing.md - 1)
+  readonly property int dockExtent: dockThickness + edgeGap
   readonly property int previewHeight: Math.round(200 * Style.fontScale)
-  // Room above the dock for the name tooltip and bounce hop (popups live in
-  // the lazy DockOverlay window so this permanent surface stays small).
-  readonly property int tipRoom: Math.max(48, Math.round(requestedSize * 1.6))
-  // Room above the dock for the menu, the preview and a folder's contents.
-  readonly property int popupRoom: Math.max(Style.spacing.popupRowHeight * 16, previewHeight + Style.spacing.md * 2 + gap,
-                                            Math.round((screen ? screen.height : 1080) * 0.62))
+  // Side tooltips need room for a line of text. Bound both surfaces on
+  // narrow outputs, including displays smaller than the menu's ideal size.
+  readonly property int tipRoom: Math.max(0, Math.min(screenDepth - dockExtent, vertical
+    ? Math.round(320 * Style.fontScale) : Math.max(48, Math.round(requestedSize * 1.6))))
+  readonly property int popupRoom: Math.max(0, Math.min(screenDepth - dockExtent, vertical
+    ? Math.max(Math.round(720 * Style.fontScale), Math.round(screenDepth * 0.72))
+    : Math.max(Style.spacing.popupRowHeight * 16, previewHeight + Style.spacing.md * 2 + gap,
+               Math.round(screenDepth * 0.62))))
 
   readonly property bool menuOpen: overflowOpen || (!!window.menuAnchor && window.menuEntries.length > 0)
   readonly property bool previewOpen: !!window.previewSection
   readonly property bool folderOpen: !!window.openFolderItem
+  readonly property bool isOnboardingTarget: !!screen && (!dock.onboardingScreen || screen.name === dock.onboardingScreen)
+  readonly property bool onboardingOpen: !window.obscured && !dock.sessionLocked
+    && !dock.settingsOpen && !menuOpen && !folderOpen && !previewOpen
+    && !window.iconDragging && !window.dropHover
+    && !!dock.onboardingVisible && isOnboardingTarget
   property bool poofRunning: false
   property var poofRequest: null
-  readonly property real bodyX: body.x
-  readonly property real sectionsX: body.x + strip.x + sectionsRow.x
+  readonly property alias appsAnchor: appsButton
+  readonly property alias bodyItem: body
+  readonly property real bodyStart: body.start
+  readonly property real sectionsStart: body.start + stripStart(sectionsRow)
   readonly property real pixelScale: {
     var dpr = typeof window.devicePixelRatio === "number" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 0
     return dpr || (monitor && monitor.scale > 0 ? monitor.scale : 1)
   }
-  readonly property real dockTopFromBottom: window.height - body.y
+  readonly property real visibleExtent: body.edgeOffset + dockThickness
 
   // Load DockOverlay on demand and destroy it after 2 s idle so zero popup
   // QML objects or giant Wayland buffers remain in memory at rest.
-  readonly property bool overlayWanted: menuOpen || previewOpen || folderOpen || window.iconDragging || window.poofRunning
+  readonly property bool overlayWanted: menuOpen || previewOpen || folderOpen || window.iconDragging || window.poofRunning || onboardingOpen
   property bool overlayLoaded: false
   onOverlayWantedChanged: {
     if (overlayWanted) { overlayUnload.stop(); overlayLoaded = true }
@@ -108,8 +172,14 @@ PanelWindow {
   WlrLayershell.namespace: "spacedock"
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-  anchors { bottom: true; left: true; right: true }
-  implicitHeight: dockExtent + tipRoom
+  anchors {
+    top: window.position !== "bottom"
+    bottom: window.position !== "top"
+    left: window.position !== "right"
+    right: window.position !== "left"
+  }
+  implicitWidth: vertical ? dockExtent + tipRoom : 0
+  implicitHeight: vertical ? 0 : dockExtent + tipRoom
   exclusionMode: ExclusionMode.Normal
   exclusiveZone: window.obscured || dock.config.autohide !== "off" ? 0 : dockExtent
 
@@ -123,7 +193,7 @@ PanelWindow {
     }
     Region { item: !window.obscured && window.dragging ? window.contentItem : null }
     // A dock that hides keeps its edge while out: a pointer sliding along
-    // the screen's bottom holds it up instead of dropping it and calling it
+    // the screen edge holds it up instead of dropping it and calling it
     // straight back.
     Region { item: !window.obscured && window.shown && window.covered ? revealStrip : null }
   }
@@ -163,8 +233,8 @@ PanelWindow {
 
   // ---- auto-hide ----------------------------------------------------------
 
-  // "always" hides the dock until the pointer rests on the screen's bottom
-  // edge; "smart" only while a window on this screen reaches under it.
+  // "always" hides the dock until the pointer rests on the selected edge.
+  // "smart" hides it while a window on this screen reaches under it.
   readonly property string autohide: dock.config.autohide
   readonly property var area: monitor ? Model.monitorArea({
     x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height, scale: monitor.scale,
@@ -183,7 +253,7 @@ PanelWindow {
       const ipc = t.lastIpcObject
       if (ipc && !ipc.hidden && ipc.mapped !== false) clients.push(ipc)
     }
-    return Model.coversBottom(clients, area, dockExtent + gap)
+    return Model.coversEdge(clients, area, position, dockExtent + gap)
   }
   property bool revealed: false
   // One persistent DropArea owns the gesture. A delegate can vanish without
@@ -231,25 +301,24 @@ PanelWindow {
   function trackFileDrop(at, paths) {
     var target = window.fileTargetAt(strip, at)
     var key = target ? target.key() : ""
-    // Measure from the panel's fixed left and bottom edges, even when
-    // the dock recentres or fitting a new row changes the panel height.
+    // Keep the original target in screen coordinates across a panel resize.
     var old = window.dropSlot
-    var y = at.y - window.height
-    if (old && (at.x < old.x || at.x >= old.right || y < old.y || y >= old.bottom)) {
+    var x = at.x + screenX, y = at.y + screenY
+    if (old && (x < old.x || x >= old.right || y < old.y || y >= old.bottom)) {
       // Crossing the old edge isn't a fresh entry if the replacement
       // already covered the previous pointer position.
       if (!target || key === old.key
-          || !target.contains(target.mapFromItem(window.contentItem, old.lastX, old.lastY + window.height)))
+          || !target.contains(target.mapFromItem(window.contentItem, old.lastX - screenX, old.lastY - screenY)))
         window.dropSlot = null
     }
     if (!window.dropSlot && target) {
       const origin = target.mapToItem(window.contentItem, 0, 0)
       const end = target.mapToItem(window.contentItem, target.width, target.height)
-      window.dropSlot = { key: key, x: origin.x, right: end.x,
-                          y: origin.y - window.height, bottom: end.y - window.height }
+      window.dropSlot = { key: key, x: origin.x + screenX, right: end.x + screenX,
+                          y: origin.y + screenY, bottom: end.y + screenY }
     }
     if (window.dropSlot) {
-      window.dropSlot.lastX = at.x
+      window.dropSlot.lastX = x
       window.dropSlot.lastY = y
       if (key !== window.dropSlot.key) target = null
     }
@@ -260,7 +329,7 @@ PanelWindow {
     if (!window.dropHover) window.dropPaths = paths
     if (!window.dropSlot) window.unfoldForFiles(at)
   }
-  readonly property bool busy: window.dropHover || window.menuOpen || window.previewOpen || window.folderOpen || window.dragging || window.gridDragging || bodyHover.hovered
+  readonly property bool busy: window.dropHover || window.menuOpen || window.previewOpen || window.folderOpen || window.dragging || window.gridDragging || bodyHover.hovered || window.onboardingOpen
   readonly property bool shown: !window.obscured && (!window.covered || window.revealed || window.busy)
 
   function updateHide() {
@@ -275,15 +344,16 @@ PanelWindow {
   Timer { id: zoneSettle; interval: 400; onTriggered: Hyprland.refreshToplevels() }
 
   Timer { id: hideTimer; interval: 600; onTriggered: window.revealed = false }
-  // A short rest on the edge, so a pointer passing on its way to a window's
-  // bottom does not pull the dock up.
+  // A short rest avoids triggering a reveal while passing over the edge.
   Timer { id: revealTimer; interval: 150; onTriggered: window.revealed = true }
 
   Item {
     id: revealStrip
-    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-    // Keep the revealed dock open while crossing its bottom margin.
-    height: window.shown && window.covered ? window.bottomGap : 3
+    readonly property int depth: window.shown && window.covered ? window.edgeGap : 3
+    x: window.position === "right" ? parent.width - width : 0
+    y: window.position === "bottom" ? parent.height - height : 0
+    width: window.vertical ? depth : parent.width
+    height: window.vertical ? parent.height : depth
     HoverHandler {
       id: edgeHover
       onHoveredChanged: {
@@ -300,6 +370,7 @@ PanelWindow {
 
   // ---- model --------------------------------------------------------------
 
+  readonly property var minimizedList: (dock && dock.minimizedWindows) || []
   readonly property var sectionsById: {
     var map = {}, list = window.sections
     for (var i = 0; i < list.length; i++) map[String(list[i].id)] = list[i]
@@ -349,6 +420,11 @@ PanelWindow {
     function onTailnetChanged() { window.checkMenuOwner() }
     function onDriveFoldersChanged() { window.syncDrives() }
   }
+  Connections {
+    target: window.dock
+    ignoreUnknownSignals: true
+    function onMinimizedWindowsChanged() { window.checkMenuOwner(); window.syncMinimized() }
+  }
   onSectionsChanged: {
     window.checkMenuOwner()
     if (workspaceDrag.held && window.sections.map(function(s) { return s.id }).join() !== window.dragIds)
@@ -357,6 +433,8 @@ PanelWindow {
   Component.onCompleted: {
     syncShelf()
     syncDrives()
+    syncMinimized()
+    panelLength = lengthOf(window)
     ready = true
     updateFit()
   }
@@ -395,7 +473,64 @@ PanelWindow {
     }
   }
 
-  // ---- name above the hovered icon ---------------------------------------
+  // Minimized windows kept across their exit animation: one that is restored
+  // or closed stays marked as leaving until it has shrunk away, then
+  // forgetMinimized drops it.
+  ListModel { id: minimizedKeys }
+  property var minimizedByKey: ({})
+  function minimizedKey(w, i) { return w && w.address ? w.address : ("idx-" + i) }
+  function syncMinimized() {
+    var list = window.minimizedList
+    if (!list.length && !minimizedKeys.count) return
+    var map = window.minimizedByKey
+    var keys = new Set()
+    for (var i = 0; i < list.length; i++) {
+      var w = list[i]
+      var key = window.minimizedKey(w, i)
+      keys.add(key)
+      var old = map[key]
+      // Keep bindings stable when an unrelated toplevel changes.
+      if (old && old.toplevel === w.toplevel && old.monitor === w.monitor && old.title === w.title
+          && old.key === w.key && old.originWs === w.originWs && old.pid === w.pid
+          && old.output === w.output && old.focusHistory === w.focusHistory
+          && String(old.size) === String(w.size) && String(old.at) === String(w.at)
+          && JSON.stringify(old.tags) === JSON.stringify(w.tags)) continue
+      if (map === window.minimizedByKey) map = Object.assign({}, map)
+      map[key] = w
+    }
+    if (map !== window.minimizedByKey) window.minimizedByKey = map
+    var hiddenFlush = []
+    var visibleSlots = window.fit.minimized || 0
+    for (var j = 0; j < minimizedKeys.count; j++) {
+      var row = minimizedKeys.get(j)
+      var k = row.key
+      var gone = !keys.delete(k)
+      if (row.leaving !== gone) minimizedKeys.setProperty(j, "leaving", gone)
+      if (gone && (j >= visibleSlots || !minimizedLoader.item || window.obscured)) hiddenFlush.push(k)
+    }
+    keys.forEach(function(k) { minimizedKeys.append({ key: k, leaving: false }) })
+    if (hiddenFlush.length) {
+      Qt.callLater(function() {
+        if (!window) return
+        for (var f = 0; f < hiddenFlush.length; f++) window.forgetMinimized(hiddenFlush[f])
+      })
+    }
+    // Smoothly centre the dock when the last minimized window leaves while the
+    // pointer anchored on the minimized tray, instead of snapping on hide.
+    if (!list.length && window.anchorItem === minimizedLoader) window.releaseAnchor(minimizedLoader)
+  }
+  function forgetMinimized(key) {
+    for (var i = 0; i < minimizedKeys.count; i++) {
+      if (minimizedKeys.get(i).key !== key || !minimizedKeys.get(i).leaving) continue
+      minimizedKeys.remove(i)
+      var map = Object.assign({}, window.minimizedByKey)
+      delete map[key]
+      window.minimizedByKey = map
+      return
+    }
+  }
+
+  // ---- name beside the hovered icon ---------------------------------------
 
   property Item hovered: null
   property string hoveredName: ""
@@ -415,11 +550,11 @@ PanelWindow {
 
   // Near a screen edge even scroll anchoring may run out of room. A row
   // sliding under a resting pointer must not start another unfolding cycle.
-  property real lastDwellX: -100
+  property real lastDwell: -100
   readonly property bool canDwell: !fitFrozen && !menuOpen && !folderOpen
-    && Math.abs(bodyHover.point.scenePosition.x - lastDwellX) >= 3
+    && Math.abs(window.along(bodyHover.point.scenePosition) - lastDwell) >= 3
   function dwell(item) {
-    window.lastDwellX = bodyHover.point.scenePosition.x
+    window.lastDwell = window.along(bodyHover.point.scenePosition)
     window.holdAnchor(item)
     window.openItem(item)
   }
@@ -471,7 +606,7 @@ PanelWindow {
     var shelf = c.shelf ? dock.shelf.length : 0
     var devices = c.tailnet ? dock.tailnet.devices.length : 0
     return {
-      available: window.width || (screen ? screen.width : 0),
+      available: window.panelLength || (screen ? window.lengthOf(screen) : 0),
       size: requestedSize, scale: Style.fontScale, md: spacing.inset, sm: gap, xs: Style.spacing.xs, compact: spacing.compact,
       hot: opened.includes(window.hotKey) ? window.hotKey : "",
       sections: window.sections.map(function(s) {
@@ -486,6 +621,7 @@ PanelWindow {
       shelf: group("shelf", shelf, c.shelfCollapse && shelf > 1),
       tailnet: group("tailnet", devices, Model.tailnetFolded(c.tailnetFold, devices)),
       button: c.menuButton !== "hidden", folders: c.folders.length, drives: driveKeys.count,
+      minimized: minimizedKeys.count,
       trash: c.trash && dock.trash.count >= 0
     }
   }
@@ -493,8 +629,9 @@ PanelWindow {
   // any geometry. Avoid touching the layout and its anchors in that case.
   readonly property string fitSignature: JSON.stringify(fitInput)
   property bool ready: false
+  property bool plannedVertical: false
   property var fit: Fit.plan(fitInput)
-  property int heldHeight: 0
+  property int heldSlotSize: 0
   property string dragIds: ""
   readonly property bool fitFrozen: dragging || gridDragging || dock.reordering || dropHover || draggingOut
   property bool snapFit: false
@@ -503,13 +640,19 @@ PanelWindow {
   readonly property bool animateFold: !snapFit && !fitFrozen
   function updateFit(unfold) {
     if (!window.ready || (window.fitFrozen && !unfold)) return
+    window.plannedVertical = window.vertical
     var next = Fit.plan(window.fitInput, window.fit)
     window.snapFit = !!unfold || window.fit.level > 0 || !Fit.animationFits(window.fitInput, next)
     window.fit = next
     window.syncSections()
     if (!next.overflow && (window.overflowOpen || window.menuAnchor === more)) window.closeMenu()
   }
-  onFitSignatureChanged: updateFit()
+  onFitSignatureChanged: {
+    // Let both panel dimensions settle when swapping axes. Fitting to
+    // the old thickness can otherwise feed a resize back into this binding.
+    if (plannedVertical !== vertical) Qt.callLater(window.updateFit)
+    else updateFit()
+  }
   onFitFrozenChanged: {
     if (fitFrozen) dragIds = window.sections.map(function(s) { return s.id }).join()
     else {
@@ -519,12 +662,12 @@ PanelWindow {
   }
 
   // A launcher drag keeps the plan. Offer an empty shelf, spring expansion
-  // and a landing gap only from genuinely spare width, in that order.
+  // and a landing gap only from genuinely spare space, in that order.
   property string springKey: ""
   readonly property int shelfRoom: slotSize + 1 + 2 * fit.gap
   readonly property bool emptyShelf: (iconDragging || gridDragging) && dock.config.shelf && !shelfKeys.count
-    && fit.width + shelfRoom <= width
-  readonly property int dragRoom: width - fit.width - (emptyShelf ? shelfRoom : 0)
+    && fit.width + shelfRoom <= panelLength
+  readonly property int dragRoom: panelLength - fit.width - (emptyShelf ? shelfRoom : 0)
   function roomForGap(item) {
     return window.dragRoom >= window.slotSize + window.iconGap + (window.springKey === item.dropKey ? item.extraWidth : 0)
   }
@@ -535,6 +678,7 @@ PanelWindow {
   // pointer is gone the dock folds and slides back to the centre at once.
   property Item anchorItem: null
   property real anchorAt: 0
+  property real anchorSnap: 0
   // 0 keeps the anchor in place, 1 centres the dock; in between, the slide.
   property real centring: 1
   NumberAnimation on centring {
@@ -547,25 +691,39 @@ PanelWindow {
 
   function holdAnchor(item) {
     toCentre.stop()
-    window.anchorAt = body.x + window.stripX(item)
+    window.anchorAt = body.start + window.stripStart(item)
     window.anchorItem = item
     window.centring = 0
   }
 
+  // Smoothly slide back to centre when an anchored transient group (such as
+  // the last minimized tile) is leaving, instead of snapping when it hides.
+  function releaseAnchor(item) {
+    if (window.anchorItem !== item) return
+    window.anchorSnap = body.start
+    window.anchorItem = null
+    window.centring = 0
+    toCentre.restart()
+  }
+
   // Where an item of the strip (or of the sections' row) starts in the body.
-  function stripX(item) {
-    return strip.x + item.x + (item.parent === strip ? 0 : item.parent.x)
+  function stripStart(item) {
+    return along(strip) + along(item) + (item.parent === strip ? 0 : along(item.parent))
   }
 
   function pickAnchor(p) {
     if (workspaceDrag.source) return
-    // Fast path: pointer is still over the current anchor item.
+    const at = along(p)
     if (window.anchorItem && window.centring === 0 && window.anchorItem.visible) {
-      var ax = window.stripX(window.anchorItem)
-      if (p.x >= ax && p.x < ax + window.anchorItem.width) return
+      const start = window.stripStart(window.anchorItem)
+      if (at >= start && at < start + lengthOf(window.anchorItem)) return
     }
-    var c = strip.childAt(p.x - strip.x, strip.height / 2)
-    if (c === sectionsRow) c = sectionsRow.childAt(p.x - strip.x - sectionsRow.x, sectionsRow.height / 2)
+    function hit(row, start) {
+      const local = pointAt(at - start, slotSize / 2)
+      return row.childAt(local.x, local.y)
+    }
+    var c = hit(strip, along(strip))
+    if (c === sectionsRow) c = hit(sectionsRow, stripStart(sectionsRow))
     if (c && (c !== window.anchorItem || window.centring > 0)) window.holdAnchor(c)
   }
 
@@ -574,12 +732,12 @@ PanelWindow {
     || window.dropHover
   onEngagedChanged: {
     settle.stop()
-    if (!engaged) { window.lastDwellX = -100; settle.restart() }
+    if (!engaged) { window.lastDwell = -100; settle.restart() }
     // Back mid-slide: stop where the dock is.
     else {
       // Re-entering with files before settle fires must not shrink the
       // surface under the selected icon.
-      window.heldHeight = window.dropHover ? Math.max(window.heldHeight, window.slotSize) : window.slotSize
+      window.heldSlotSize = window.dropHover ? Math.max(window.heldSlotSize, window.slotSize) : window.slotSize
       if (window.anchorItem && window.centring > 0) window.holdAnchor(window.anchorItem)
     }
   }
@@ -589,19 +747,19 @@ PanelWindow {
     onTriggered: {
       window.openItems = []
       window.hotKey = ""
-      window.heldHeight = 0
+      window.heldSlotSize = 0
       toCentre.restart()
     }
   }
 
   // ---- workspace preview -------------------------------------------------
 
-  // The Section whose workspace is shown above it. It opens once the pointer
+  // The Section whose workspace is previewed. It opens once the pointer
   // has rested on a section not in front, and stays while the pointer is on
   // the section or the picture. Never while the monitor is gone: asking for
   // frames then has crashed Hyprland.
   property Item previewSection: null
-  readonly property bool canPreview: dock.config.previews && !obscured
+  readonly property bool canPreview: dock.config.previews && !dock.sessionLocked && !obscured
     && Model.outputPresent(monitor, Quickshell.screens, Hyprland.monitors.values)
   onCanPreviewChanged: if (!canPreview && previewSection) window.closePreview()
 
@@ -693,15 +851,19 @@ PanelWindow {
   }
 
   function inside(item, at) {
-    if (!item || !item.visible || item.width <= 0) return false
+    if (!item || !item.visible || lengthOf(item) <= 0) return false
     var p = item.mapFromItem(window.contentItem, at.x, at.y)
-    return p.x >= 0 && p.x < item.width && p.y >= -window.gap && p.y < item.height + window.gap
+    return along(p) >= 0 && along(p) < lengthOf(item) && across(p) >= -gap && across(p) < slotSize + gap
+  }
+
+  function pulledAway(at) {
+    return (across(at) - across(body)) * inward > slotSize + (leading ? dockThickness : 0)
   }
 
   function targetAt(at) {
     // Dropping a dock shortcut on Trash only unpins it, just like dragging
     // it off the dock. Only file URLs go through the Trash drop area.
-    if (at.y < body.y - window.slotSize || window.inside(trashLoader.item, at)) return ""
+    if (window.pulledAway(at) || window.inside(trashLoader.item, at)) return ""
     if (window.dragFolder >= 0) return null
     var item = window.targetItem(at)
     return item ? item.dropKey : null
@@ -717,13 +879,14 @@ PanelWindow {
     return null
   }
 
-  // How many of a row's first `count` cells have their icon left of the
-  // point: where an app dropped there goes.
+  // Insertion index among the first `count` cells along the dock.
   function slotIndex(cells, count, at) {
     var n = 0
     for (var i = 0; i < count; i++) {
       var c = cells.itemAt(i)
-      if (c && c.mapToItem(window.contentItem, c.centre, 0).x < at.x) n = i + 1
+      if (!c) continue
+      const centre = pointAt(c.centre, slotSize / 2)
+      if (along(c.mapToItem(window.contentItem, centre.x, centre.y)) < along(at)) n = i + 1
     }
     return n
   }
@@ -748,7 +911,7 @@ PanelWindow {
     if (window.obscured) return
     window.gridDragging = true
     window.gridAt = at
-    var item = at.y < body.y - window.slotSize ? null : window.targetItem(at)
+    var item = window.pulledAway(at) ? null : window.targetItem(at)
     if (item !== spring.item) {
       window.springKey = ""
       spring.item = item
@@ -774,7 +937,7 @@ PanelWindow {
     // The launcher can release without a final move, and a closing app
     // can shift the rows even with the plan frozen.
     if (!window.gridDragging) window.gridMove(at)
-    var item = !window.obscured && body.width <= window.width && at.x >= 0 && at.x < window.width
+    var item = !window.obscured && body.length <= panelLength && along(at) >= 0 && along(at) < panelLength
       ? window.targetItem(at) : null
     var target = item && (item === shelfBox ? window.dock.config.shelf : item.section) ? item.dropKey : null
     var index = target ? item.insertIndex(at) : -1
@@ -807,7 +970,8 @@ PanelWindow {
     if (menuAnchor) window.overflowOpen = false
     if (menuAnchor !== more) window.menuOwner = null
   }
-  // The workspace of the app whose menu is open, -1 on the shelf.
+  // The workspace of the app whose menu is open, -1 on the shelf, -2 for a
+  // minimized window, 0 for a device or settings menu.
   property int menuWs: 0
 
   // Keep the original row order and titles. A shelf window can move while
@@ -846,6 +1010,10 @@ PanelWindow {
     var owner = window.menuOwner
     if (!owner) return
     var d = window.dock
+    if (window.menuWs === -2) {
+      if (!Model.liveMinimized(owner, window.minimizedList)) window.closeMenu()
+      return
+    }
     if (window.menuWs === 0) {
       const peer = window.menuDevice(owner)
       if (!peer) window.closeMenu()
@@ -922,14 +1090,73 @@ PanelWindow {
       out.push({ text: d.t("menu.pinShelf"), run: function() { d.pin(item.key, "shelf") } })
     if (pinned)
       out.push({ text: d.t("menu.unpin"), run: function() { d.pin(item.key, "") } })
-    if (item.windows.length)
+    if (item.windows.length) {
+      if (item.windows.length === 1 || !choices.length) {
+        out.push({
+          text: d.t("menu.minimize"),
+          run: function() {
+            var live = Model.liveWindows(item.windows, d.windows, item.key, ws)
+            if (live.length) d.minimizeWindow(live[0])
+          }
+        })
+      } else {
+        var minRows = choices.map(function(row) {
+          return {
+            text: row.ws ? d.t("menu.shelfWindow", Model.spaceSlot(row.ws), row.title) : row.title,
+            checked: row.focused,
+            run: function() {
+              var live = Model.liveWindows([row], d.windows, item.key, ws)
+              if (live.length === 1) d.minimizeWindow(live[0])
+            }
+          }
+        })
+        minRows.push({ header: "" }, {
+          text: d.t("menu.minimizeAll", item.windows.length),
+          run: function() {
+            Model.liveWindows(item.windows, d.windows, item.key, ws).forEach(function(w) { d.minimizeWindow(w) })
+          }
+        })
+        out.push({ text: d.t("menu.minimize"), submenu: minRows })
+      }
       out.push({ text: item.windows.length > 1 ? d.t("menu.closeAll", item.windows.length) : d.t("menu.close"), run: function() { d.quit(item, ws) } })
+    }
     window.hovered = null
     window.closePreview()
     window.menuEntries = out
     window.menuWs = ws
     window.menuOwner = anchor === more ? item : null
     window.menuAnchor = anchor
+  }
+
+  // Context menu for a minimized window tile: restore on the active workspace,
+  // restore back to its original workspace when different, or close it.
+  function openMinimizedMenu(anchor, win) {
+    if (!win) return
+    var d = window.dock
+    var hereWs = window.monitorWs
+    var originWs = win.originWs
+    var out = [{
+      text: d.t("menu.restoreHere"),
+      defaultAction: true,
+      run: function() { d.restoreMinimized(win, hereWs) }
+    }]
+    if (Model.canVisit(originWs) && originWs !== hereWs) {
+      out.push({
+        text: d.t("menu.restoreToSpace", String(Model.spaceSlot(originWs))),
+        run: function() { d.restoreMinimized(win, originWs) }
+      })
+    }
+    out.push({ header: "" }, {
+      text: d.t("menu.close"),
+      run: function() { d.closeMinimized(win) }
+    })
+    window.hovered = null
+    window.closePreview()
+    window.closeFolder()
+    window.menuEntries = out
+    window.menuWs = -2
+    window.menuAnchor = anchor
+    window.menuOwner = win
   }
 
   // A tailnet machine: open it in Files, send it files, copy its names and
@@ -965,12 +1192,16 @@ PanelWindow {
     return [{ text: "‹  " + entry.text, back: entries, backIndex: index }, { header: "" }].concat(entry.submenu)
   }
 
-  // The apps button's and the empty dock's menu: smart auto-hide at hand, and
-  // the settings.
+  // Shared by the apps button, empty dock space and the overflow menu.
   function openSettingsMenu(anchor) {
     var d = window.dock
     window.hovered = null
+    window.closePreview()
     window.menuEntries = [
+      { text: d.t("settings.position"), submenu: (d.positions || Model.availablePositions(barEdge)).map(function(edge) {
+        return { text: d.t("settings.option." + edge), checked: edge === window.position,
+          run: function() { d.setOption("position", edge) } }
+      }) },
       { text: d.t("menu.autohideSmart"), checked: d.config.autohide === "smart",
         run: function() { d.setOption("autohide", d.config.autohide === "smart" ? "off" : "smart") } },
       { text: d.t("menu.settings"), run: function() { d.settingsOpen = true } }]
@@ -1017,6 +1248,10 @@ PanelWindow {
       return icon && icon.folder
     }
     if (entry.kind === "device") return d.tailnet.devices[entry.index]
+    if (entry.kind === "minimized") {
+      var slot = entry.index >= 0 && entry.index < minimizedKeys.count ? minimizedKeys.get(entry.index) : null
+      return slot && !slot.leaving ? window.minimizedByKey[slot.key] : null
+    }
     if (entry.kind === "app") {
       var section = window.sectionsById[entry.key]
       return entry.key === "shelf" ? d.shelf[entry.index] : section && section.items[entry.index]
@@ -1033,6 +1268,7 @@ PanelWindow {
     else if (entry.kind === "folder") key.push(item.path, item.name, item.icon, item.sort, item.display, item.view)
     else if (entry.kind === "drive") key.push(window.folderKey(item))
     else if (entry.kind === "device") key.push(item.id, item.dns)
+    else if (entry.kind === "minimized") key.push(item.address, item.key)
     return JSON.stringify(key)
   }
   function overflowAction(entry, context, value) {
@@ -1059,6 +1295,9 @@ PanelWindow {
       else window.toggleFolder(folder)
     } else if (entry.kind === "device") {
       window.openDeviceMenu(more, item)
+    } else if (entry.kind === "minimized") {
+      if (context) window.openMinimizedMenu(more, item)
+      else d.restoreMinimized(item, window.monitorWs)
     } else if (entry.kind === "trash") {
       if (context && trashLoader.item) trashLoader.item.openMenu()
       else if (!context) d.trash.open()
@@ -1120,7 +1359,7 @@ PanelWindow {
   // ---- the dock -----------------------------------------------------------
 
   // Follow the card without extending its input region or rendering its
-  // contents into a texture. Keep the shadow inside the bottom margin.
+  // contents into a texture. Keep the shadow inside the edge margin.
   Loader {
     id: dockShadow
     objectName: "dockShadow"
@@ -1129,7 +1368,7 @@ PanelWindow {
     sourceComponent: Item {
       id: halo
       readonly property real radius: body.radius
-      readonly property int spread: Math.min(window.bottomGap, Math.max(1, Style.spacing.sm))
+      readonly property int spread: Math.min(window.edgeGap, Math.max(1, Style.spacing.sm))
       // Only draw outside the card. A filled shadow beneath translucent
       // backgrounds would darken the entire strip, even at its centre.
       Repeater {
@@ -1153,13 +1392,20 @@ PanelWindow {
 
   Rectangle {
     id: body
-    readonly property real centredX: (window.width - width) / 2
-    readonly property real anchoredX: window.anchorItem && window.anchorItem.parent && window.anchorItem.visible
-      ? window.anchorAt - window.stripX(window.anchorItem) : centredX
-    x: Math.max(0, Math.min(window.width - width, Math.round(anchoredX + (centredX - anchoredX) * window.centring)))
-    y: window.shown ? window.height - window.dockExtent : window.height + 2
-    width: strip.width + window.fit.gap * 2
-    height: window.dockHeight
+    readonly property real length: window.lengthOf(strip) + window.fit.gap * 2
+    readonly property real centred: (window.panelLength - length) / 2
+    readonly property real anchored: window.anchorItem && window.anchorItem.parent && window.anchorItem.visible
+      ? window.anchorAt - window.stripStart(window.anchorItem)
+      : window.centring < 1 ? window.anchorSnap : centred
+    readonly property real start: Math.max(0, Math.min(window.panelLength - length,
+      Math.round(anchored + (centred - anchored) * window.centring)))
+    property real edgeOffset: window.shown ? window.edgeGap : -window.dockThickness - 2
+    Behavior on edgeOffset { NumberAnimation { duration: window.dock.duration(200); easing.type: Easing.OutCubic } }
+    readonly property real cross: window.leading ? edgeOffset : window.panelDepth - window.visibleExtent
+    x: window.vertical ? cross : start
+    y: window.vertical ? start : cross
+    width: window.vertical ? window.dockThickness : length
+    height: window.vertical ? length : window.dockThickness
     radius: dock.radius
     color: window.dock.fill
     border.width: dock.config.border ? Math.max(1, Style.normalBorderWidth) : 0
@@ -1170,7 +1416,7 @@ PanelWindow {
     }
     antialiasing: radius > 0
     opacity: window.obscured ? 0 : 1
-    visible: !window.obscured && (window.shown || y < window.height)
+    visible: !window.obscured && (window.shown || window.visibleExtent > 0)
 
     HoverHandler {
       id: bodyHover
@@ -1184,13 +1430,17 @@ PanelWindow {
       acceptedButtons: Qt.RightButton
       onClicked: function(event) {
         menuSpot.x = event.x
+        menuSpot.y = event.y
         window.openSettingsMenu(menuSpot)
       }
       Item { id: menuSpot; width: 1; height: 1 }
     }
     DropArea {
       anchors.fill: parent
-      anchors.topMargin: pinZone.visible ? -pinZone.height : 0
+      anchors.topMargin: pinZone.visible && window.position === "bottom" ? -pinZone.height : 0
+      anchors.bottomMargin: pinZone.visible && window.position === "top" ? -pinZone.height : 0
+      anchors.leftMargin: pinZone.visible && window.position === "right" ? -pinZone.width : 0
+      anchors.rightMargin: pinZone.visible && window.position === "left" ? -pinZone.width : 0
       function point(event) { return mapToItem(window.contentItem, event.x, event.y) }
       onEntered: function(drag) {
         window.clearFileDrop()
@@ -1230,20 +1480,27 @@ PanelWindow {
       objectName: "pinFolder"
       visible: window.shown && !window.dock.reordering && !!window.pinPath && directoryCheck.accepted
       readonly property bool selected: window.dropOwner === pinZone
-      readonly property real centre: strip.x + (folderDivider.visible
-        ? folderDivider.x + window.fit.folders * (window.slotSize + strip.spacing) / 2
-        : sectionsRow.x + sectionsRow.width)
-      x: Math.max(0, Math.min(body.width - width, Math.round(centre - width / 2)))
-      y: -height
-      width: Math.min(body.width, pinLabel.implicitWidth + Style.spacing.lg * 3)
-      height: Math.min(window.tipRoom, Math.max(window.iconSize, pinLabel.implicitHeight + Style.spacing.lg * 2) + window.gap)
+      readonly property real centre: window.along(strip) + (folderDivider.visible
+        ? window.along(folderDivider) + window.fit.folders * (window.slotSize + strip.spacing) / 2
+        : window.along(sectionsRow) + window.lengthOf(sectionsRow))
+      readonly property real start: Math.max(0, Math.min(body.length - window.lengthOf(pinZone),
+        Math.round(centre - window.lengthOf(pinZone) / 2)))
+      x: window.vertical ? (window.leading ? body.width : -width) : start
+      y: window.vertical ? start : (window.leading ? body.height : -height)
+      width: Math.min(window.vertical ? window.tipRoom : body.width,
+        pinLabel.implicitWidth + Style.spacing.lg * 3 + (window.vertical ? window.gap : 0))
+      height: Math.min(window.vertical ? body.height : window.tipRoom,
+        Math.max(window.iconSize, pinLabel.implicitHeight + Style.spacing.lg * 2) + (window.vertical ? 0 : window.gap))
       function key() { return "pin-folder" }
       function submit(paths) {
         return visible && paths.length === 1 && window.dock.addFolder(window.pinPath, true)
       }
       Rectangle {
-        width: parent.width
-        height: parent.height - window.gap
+        anchors.fill: parent
+        anchors.topMargin: window.position === "top" ? window.gap : 0
+        anchors.bottomMargin: window.position === "bottom" ? window.gap : 0
+        anchors.leftMargin: window.position === "left" ? window.gap : 0
+        anchors.rightMargin: window.position === "right" ? window.gap : 0
         radius: Model.corner(Style.cornerRadius, 8)
         color: pinZone.selected ? Commons.Color.accent : Commons.Color.popups.background
         border.color: Commons.Color.accent
@@ -1263,10 +1520,6 @@ PanelWindow {
       }
     }
 
-    // No animation of its own: it follows its sections' frame by frame, so
-    // the edges, the centring and the icons move as one.
-    Behavior on y { NumberAnimation { duration: window.dock.duration(200); easing.type: Easing.OutCubic } }
-
     WorkspaceDrag {
       id: workspaceDrag
       dockWindow: window
@@ -1276,11 +1529,13 @@ PanelWindow {
       y: strip.y + sectionsRow.y
     }
 
-    Row {
+    DockRow {
       id: strip
+      vertical: window.vertical
       enabled: !window.dock.reordering
-      x: window.fit.gap
-      y: Math.round((body.height - window.slotSize) / 2)
+      readonly property real cross: Math.round((window.dockThickness - window.slotSize) / 2)
+      x: window.vertical ? cross : window.fit.gap
+      y: window.vertical ? window.fit.gap : cross
       spacing: window.fit.gap
 
       // The Omarchy menu, drawn as Omarchy's dock draws its apps button.
@@ -1357,8 +1612,9 @@ PanelWindow {
           }
           return front.concat(idle).slice(0, Fit.STACK_MAX)
         }
-        width: Math.max(shelfContent.width, window.slotSize)
-        height: window.slotSize
+        readonly property real length: Math.max(shelfContent.length, window.slotSize)
+        width: window.vertical ? window.slotSize : length
+        height: window.vertical ? length : window.slotSize
         radius: Model.corner(Style.cornerRadius, 8)
         color: window.dropTarget === "shelf" ? Style.hoverFill : "transparent"
         border.width: window.dropTarget === "shelf" ? 1 : 0
@@ -1369,7 +1625,8 @@ PanelWindow {
 
         Item {
           id: shelfContent
-          height: parent.height
+          width: window.vertical ? window.slotSize : length
+          height: window.vertical ? length : window.slotSize
           // As in a section: only the folding animates here.
           property real progress: shelfBox.collapsed ? 0 : 1
           readonly property real unfold: window.animateFold ? progress : shelfBox.collapsed ? 0 : 1
@@ -1377,12 +1634,13 @@ PanelWindow {
             enabled: window.animateFold
             NumberAnimation { duration: window.dock.duration(220); easing.type: Easing.OutCubic }
           }
-          readonly property real rowWidth: window.gridDragging && shelfRow.visible && shelfRow.implicitWidth > 0
-            ? shelfRow.implicitWidth : Fit.rowWidth(window.fit, shelfBox.count)
-          width: Math.round(shelfBox.stackWidth + (rowWidth - shelfBox.stackWidth) * unfold)
+          readonly property real rowWidth: window.gridDragging && shelfRow.visible && shelfRow.naturalLength > 0
+            ? shelfRow.naturalLength : Fit.rowWidth(window.fit, shelfBox.count)
+          readonly property real length: Math.round(shelfBox.stackWidth + (rowWidth - shelfBox.stackWidth) * unfold)
 
-          Row {
+          DockRow {
             id: shelfRow
+            vertical: window.vertical
             // Leave the folded stack and its badge outside the row's clip.
             anchors.fill: parent
             clip: shelfContent.unfold < 1
@@ -1395,12 +1653,13 @@ PanelWindow {
             Repeater {
               id: shelfCells
               model: !shelfBox.collapsed || shelfRow.visible ? shelfKeys : 0
-              delegate: Row {
+              delegate: DockRow {
                 id: shelfCell
+                vertical: window.vertical
                 required property string key
                 required property int index
                 visible: index < shelfBox.count
-                readonly property real centre: shelfIcon.x + shelfIcon.width / 2
+                readonly property real centre: window.along(shelfIcon) + window.slotSize / 2
                 DropGap { dockWindow: window; open: shelfCell.index === shelfBox.gapIndex }
                 AppIcon {
                   id: shelfIcon
@@ -1428,13 +1687,13 @@ PanelWindow {
 
           Loader {
             id: shelfStackLoader
-            x: Math.max(0, Math.round((window.slotSize - shelfBox.stackWidth) / 2))
-            height: parent.height
+            readonly property int offset: Math.max(0, Math.round((window.slotSize - shelfBox.stackWidth) / 2))
+            x: window.vertical ? 0 : offset
+            y: window.vertical ? offset : 0
             readonly property bool wanted: shelfBox.count > 0 && (shelfBox.collapsed || shelfContent.unfold < 1)
             function load() {
               setSource(Qt.resolvedUrl("IconStack.qml"), {
                 dockWindow: window,
-                height: Qt.binding(function() { return shelfStackLoader.height }),
                 items: Qt.binding(function() { return shelfBox.stackItems }),
                 agentState: Qt.binding(function() { return shelfBox.collapsed ? window.dock.itemsAgentState(window.dock.shelf) : "" }),
                 urgent: Qt.binding(function() { return shelfBox.collapsed && window.dock.config.attention === "bounce" && window.dock.itemsUrgent(window.dock.shelf) }),
@@ -1456,8 +1715,9 @@ PanelWindow {
 
       Divider { visible: appsButton.visible || shelfBox.visible }
 
-      Row {
+      DockRow {
         id: sectionsRow
+        vertical: window.vertical
         z: workspaceDrag.source ? 1 : 0
         spacing: window.fit.sectionGap
         Repeater {
@@ -1491,13 +1751,28 @@ PanelWindow {
         Component.onCompleted: if (wanted && !source.toString()) load()
       }
 
-      // Plugged-in drives, then Trash at the far end.
+      // Plugged-in drives, minimized windows, then Trash at the far end.
       Divider { visible: window.fit.drives > 0 }
 
       Repeater {
         id: driveRepeater
         model: driveKeys
         delegate: DriveSlot {}
+      }
+
+      Loader {
+        id: minimizedLoader
+        readonly property bool wanted: minimizedKeys.count > 0
+        visible: (window.fit.minimized || 0) > 0 && minimizedKeys.count > 0
+        function load() {
+          setSource(Qt.resolvedUrl("MinimizedGroup.qml"), {
+            dockWindow: window,
+            tileModel: minimizedKeys,
+            animateInitial: window.ready && window.shown && window.dock.animates
+          })
+        }
+        onWantedChanged: if (wanted) load(); else setSource("")
+        Component.onCompleted: if (wanted && !source.toString()) load()
       }
 
       Divider { visible: trashLoader.visible }
@@ -1514,8 +1789,8 @@ PanelWindow {
       Item {
         id: more
         visible: window.fit.overflow
-        width: window.fit.moreWidth
-        height: window.slotSize
+        width: window.vertical ? window.slotSize : window.fit.moreWidth
+        height: window.vertical ? window.fit.moreWidth : window.slotSize
         Accessible.role: Accessible.Button
         Accessible.name: window.dock.t("overflow.more")
         Accessible.onPressAction: window.toggleOverflow()
@@ -1523,7 +1798,8 @@ PanelWindow {
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: "»"
-          font.pixelSize: Math.max(1, Math.min(more.width, Math.round(window.iconSize * 0.9)))
+          rotation: window.vertical ? 90 : 0
+          font.pixelSize: Math.max(1, Math.min(window.fit.moreWidth, Math.round(window.iconSize * 0.9)))
           color: moreMouse.containsMouse || window.overflowOpen ? window.dock.ink.accent : window.dock.ink.text
         }
         MouseArea {
@@ -1566,9 +1842,10 @@ PanelWindow {
     readonly property real room: ease(shown * 2)
     readonly property real rise: ease(shown * 2 - 1)
 
-    width: Math.round(window.slotSize * room)
-    height: window.slotSize
-    visible: index < window.fit.drives && width > 0
+    readonly property int length: Math.round(window.slotSize * room)
+    width: window.vertical ? window.slotSize : length
+    height: window.vertical ? length : window.slotSize
+    visible: index < window.fit.drives && length > 0
     // It sinks into the dock as into a slot, not out under its edge.
     clip: shown < 1
 
@@ -1578,25 +1855,27 @@ PanelWindow {
       modelData: window.driveByKey[slot.key] || ({ path: "", disk: slot.key })
       index: slot.index
       enabled: !slot.leaving
-      x: Math.round((slot.width - width) / 2)
-      y: Math.round((1 - slot.rise) * window.slotSize * 0.7)
+      readonly property int sink: Math.round((1 - slot.rise) * window.slotSize * 0.7)
+      x: Math.round((slot.width - width) / 2) - window.inwardX * sink
+      y: Math.round((slot.height - height) / 2) - window.inwardY * sink
       opacity: slot.rise
       scale: 0.6 + 0.4 * slot.rise
-      transformOrigin: Item.Bottom
+      transformOrigin: window.popOrigin
     }
   }
 
   readonly property var _unitLine: ({ offset: 0, width: 1 })
   component Divider: Item {
     id: div
-    width: 1
-    height: Math.round(window.slotSize * 0.6)
-    y: Math.round((window.slotSize - height) / 2)
+    width: window.vertical ? window.slotSize : 1
+    height: window.vertical ? 1 : window.slotSize
     Rectangle {
-      readonly property var line: div.visible ? Model.hairline(body.x + strip.x + div.x, window.pixelScale) : window._unitLine
-      x: line.offset
-      width: line.width
-      height: parent.height
+      readonly property var line: div.visible ? Model.hairline(body.start + window.stripStart(div), window.pixelScale) : window._unitLine
+      readonly property int span: Math.round(window.slotSize * 0.6)
+      x: window.vertical ? Math.round((parent.width - width) / 2) : line.offset
+      y: window.vertical ? line.offset : Math.round((parent.height - height) / 2)
+      width: window.vertical ? span : line.width
+      height: window.vertical ? line.width : span
       color: {
         if (window.dock.dividerColor !== undefined) return window.dock.dividerColor
         var d = Model.dockDivider(window.dock.backdrop !== undefined ? window.dock.backdrop : body.color)
@@ -1605,15 +1884,31 @@ PanelWindow {
     }
   }
 
+  // mapToItem alone doesn't track movement of an ancestor during a fold.
+  function itemCentre(item) {
+    if (!item) return 0
+    let at = lengthOf(item) / 2
+    for (let p = item; p && p !== window.contentItem; p = p.parent) at += along(p)
+    return at
+  }
+
   // ---- overlays -----------------------------------------------------------
 
   Rectangle {
     id: nameTip
-    readonly property point at: window.hovered ? window.hovered.mapToItem(window.contentItem, window.hovered.width / 2, 0) : Qt.point(0, 0)
+    objectName: "nameTip"
     visible: !window.obscured && !!window.hovered && !window.menuOpen && !window.dragging && !window.previewOpen && !window.folderOpen && !window.dropHover
-    x: Math.max(0, Math.min(window.width - width, Math.round(at.x - width / 2)))
-    y: body.y - height - window.gap
-    width: Math.min(window.width, tipText.implicitWidth + Style.spacing.lg * 2)
+    readonly property real start: {
+      if (!window.hovered) return 0
+      const centre = window.itemCentre(window.hovered)
+      const length = window.lengthOf(nameTip)
+      return Math.max(0, Math.min(window.panelLength - length, Math.round(centre - length / 2)))
+    }
+    readonly property real cross: window.leading ? window.visibleExtent + window.gap
+      : window.panelDepth - window.visibleExtent - window.gap - (window.vertical ? width : height)
+    x: window.vertical ? cross : start
+    y: window.vertical ? start : cross
+    width: Math.max(0, Math.min(window.vertical ? window.tipRoom - window.gap : window.width, tipText.implicitWidth + Style.spacing.lg * 2))
     height: tipText.implicitHeight + Style.spacing.sm * 2
     radius: Model.corner(Style.cornerRadius, 6)
     color: Commons.Color.tooltip.background

@@ -30,7 +30,7 @@ for (const mode of ["wal", "delete"]) {
     const source = file => new URL("../../" + file, import.meta.url)
     for (const file of ["Model.js", "LatestProcess.qml", "scripts/agents.py"])
       copyFileSync(source(file), join(dir, file.split("/").pop()))
-    const src = readFileSync(source("Spacedock.qml"), "utf8")
+    const src = readFileSync(source("AgentService.qml"), "utf8")
     const watch = src.slice(src.indexOf("  // T3 Code: event-driven"), src.indexOf("  // Scan on changes to window"))
     writeFileSync(join(dir, "shell.qml"), `import QtQuick
 import Quickshell

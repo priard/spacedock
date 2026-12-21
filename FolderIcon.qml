@@ -49,7 +49,11 @@ Item {
     height: width
     opacity: !folderIcon.drive && folderIcon.dockWindow.dragging && folderIcon.dockWindow.dragFolder === folderIcon.index ? 0.25 : 1
     scale: folderIcon.dropOver ? 1.15 : folderIcon.hovered && folderIcon.dock.config.hover === "scale" ? 1.15 : 1
-    transformOrigin: Item.Bottom
+    transformOrigin: folderIcon.dockWindow.popOrigin
+    property real lift: folderIcon.hovered && folderIcon.dock.config.hover === "lift" ? Math.round(width * 0.18) : 0
+    anchors.horizontalCenterOffset: lift * folderIcon.dockWindow.inwardX
+    anchors.verticalCenterOffset: lift * folderIcon.dockWindow.inwardY
+    Behavior on lift { NumberAnimation { duration: folderIcon.dock.duration(140); easing.type: Easing.OutCubic } }
     Behavior on scale { NumberAnimation { duration: folderIcon.dock.duration(120); easing.type: Easing.OutCubic } }
 
     SmoothIcon {

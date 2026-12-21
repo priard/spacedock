@@ -37,7 +37,8 @@ test("Qt Quick handles late agent replies, PID churn, DPMS and menu ownership", 
   const src = read("Spacedock.qml")
   const awake = src.slice(src.indexOf("  readonly property bool displayAwake"), src.indexOf("  onDisplayAwakeChanged:"))
   const outputs = src.slice(src.indexOf("  // DPMS changes"), src.indexOf("  // An app dragged out of the grid"))
-  let section = src.slice(src.indexOf("  // ---- agents "), src.indexOf("  // ---- actions "))
+  const service = read("AgentService.qml")
+  let section = service.slice(service.indexOf("  // ---- agents "), service.lastIndexOf("}"))
   for (const [pattern, replacement] of [
     ["id: t3WatchHealth\n    interval: 800", "id: t3WatchHealth\n    interval: 150"],
     ["id: t3Read\n    interval: 600", "id: t3Read\n    interval: 120"],
@@ -52,12 +53,14 @@ test("Qt Quick handles late agent replies, PID churn, DPMS and menu ownership", 
     import "Model.js" as Model
     Item {
       id: root
+      readonly property var agentService: root
       property var mappedWindows: []
       readonly property var windows: mappedWindows.filter(w => w.ws >= 1)
       property var attentionState: ({ requests: {} })
       property var config: ({ agentStatus: false, agentIcons: false })
       property var screens: [{ name: "A" }, { name: "B" }, { name: "FALLBACK" }]
       property var monitors: ({ values: [] })
+      property bool sessionLocked: false
       property var dockWindows: []
       property alias monitorTimer: monitorRefresh
       signal refreshMonitors()

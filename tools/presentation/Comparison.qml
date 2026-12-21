@@ -18,7 +18,7 @@ Item {
         id: row
         scene: comparison.scene
         options: modelData
-        margins.bottom: 720 - 292 - 162*index - Math.round(dockHeight/2) - bottomGap
+        margins.bottom: 720 - 292 - 162*index - Math.round(dockThickness/2) - edgeGap
       }
       Row {
         x: Math.round((comparison.width-width)/2)

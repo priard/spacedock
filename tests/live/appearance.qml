@@ -35,6 +35,7 @@ ShellRoot {
       if (step === 0) {
         dock.setOption("opacity", 36)
         dock.setOption("blur", true)
+        dock.setOption("autohide", "off")
         dock.setOption("shadow", true)
         dock.setOption("border", true)
         dock.setOption("background", "none")
@@ -50,7 +51,7 @@ ShellRoot {
           for (const name of ["density", "corners"]) check(row(name).visible, name)
         }
         backgroundControls(false)
-        check(dock.fill.a === 0 && !dock.blurWanted, "invisible strip")
+        check(dock.fill.a === 0 && !dock.blurWanted && !dock.blurWallpaper, "invisible strip")
         check(row("corners").label === dock.t("settings.workspaceCorners"), "indicator label")
         check(saved.border === false && !dock.config.border, "border switched off")
         check(row("corners").hint === dock.t("settings.workspaceCornersHint"), "indicator hint")
@@ -63,15 +64,24 @@ ShellRoot {
         // Quickshell truncates fractional coordinates during the slide-in.
         check(blur && ["x", "y", "width", "height"].every(k => blur[k] === Math.trunc(body[k])),
           "blur covers the dock")
+        check(dock.blurWallpaper && w.exclusiveZone > 0, "reserved dock blurs only wallpaper")
+        const reserved = dock.blurSignature
+        for (const mode of ["smart", "always"]) {
+          dock.setOption("autohide", mode)
+          check(!dock.blurWallpaper && dock.blurWanted && dock.blurSignature !== reserved,
+            mode + " dock can blur a window underneath")
+        }
+        dock.setOption("autohide", "off")
+        check(dock.blurSignature === reserved, "wallpaper blur restored")
         dock.setOption("blur", false)
-        check(!w.BackgroundEffect.blurRegion, "blur disabled")
+        check(!w.BackgroundEffect.blurRegion && !dock.blurWallpaper, "blur disabled")
         dock.setOption("blur", true)
         check(w.BackgroundEffect.blurRegion === blur, "blur restored")
         find(row("density"), i => i.modelData === "compact").clicked()
         check(dock.config.density === "compact" && !w.iconGap, "compact slots")
-        const compact = { width: w.fit.width, height: w.dockHeight, size: w.iconSize }
+        const compact = { width: w.fit.width, height: w.dockThickness, size: w.iconSize }
         find(row("density"), i => i.modelData === "dense").clicked()
-        check(w.fit.width < compact.width && w.dockHeight < compact.height &&
+        check(w.fit.width < compact.width && w.dockThickness < compact.height &&
           w.iconSize === compact.size, "extra compact reduces both dimensions")
         panel.page = "about"
         step++

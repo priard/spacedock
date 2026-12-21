@@ -186,6 +186,16 @@ Item {
         output.menuOpen = output.folderOpen = false
       }
     }
+    function test_bounded_reports() {
+      for (let i = 0; i < 140; i++) dock.reportAgent("test" + i, "working", "81,10")
+      compare(Object.keys(dock.agents).length, 128)
+      dock.agents.test1.updated = Date.now() - 86400001
+      dock.checkAgents()
+      compare(Object.keys(dock.agents).length, 127)
+      dock.config = { agentStatus: false, agentIcons: true }
+      dock.reportAgent("ignored", "waiting", "81,10")
+      compare(Object.keys(dock.agents).length, 0)
+    }
     function test_suspend_and_resume() {
       dock.mappedWindows = [terminal, app]
       dock.reportAgent("hook", "working", "81,10")
@@ -209,7 +219,8 @@ Item {
       wait(50)
       dock.config = { agentStatus: true, agentIcons: false }
       waitUntil(function() { return dock.t3.running }, 1500)
-      verify(dock.proc.running && dock.watch.running && dock.alive.running)
+      verify(dock.proc.running && dock.watch.running && !dock.alive.running)
+      compare(Object.keys(dock.agents).length, 0)
       verify(dock.proc.command.indexOf("--status-only") !== -1)
     }
     function test_sql_retry_with_watcher() {

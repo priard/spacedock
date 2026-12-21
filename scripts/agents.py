@@ -280,16 +280,9 @@ _T3_COLORS = frozenset((
     "gray", "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal",
     "cyan", "sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose",
 ))
-_FAVICON_EXTS = (".svg", ".png", ".ico", ".webp", ".jpg", ".jpeg", ".gif")
-_FAVICON_CANDIDATES = (
-    "favicon.svg", "favicon.png", "favicon.ico",
-    "public/favicon.svg", "public/favicon.png", "public/favicon.ico",
-    "web/public/favicon.svg", "web/public/favicon.png",
-    "app/icon.svg", "app/icon.png", "app/favicon.ico",
-    "src/app/icon.svg", "src/app/icon.png",
-    "assets/icon.svg", "assets/icon.png", "assets/logo.svg", "assets/logo.png",
-)
-_FAVICON_CAP = 256 * 1024
+_FAVICON_CANDIDATES = ("favicon.png", "public/favicon.png", "web/public/favicon.png",
+                       "app/icon.png", "src/app/icon.png", "assets/icon.png", "assets/logo.png")
+_FAVICON_CAP = 64 * 1024
 
 
 def _parse_project_icon(raw):
@@ -335,53 +328,89 @@ def _parse_project_icon(raw):
     return None
 
 
+def _project_png(data):
+    """Pass only small, single-frame PNGs without arbitrary metadata to Qt."""
+    import binascii
+    import struct
+    import zlib
+    if not data.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") or len(data) < 33:
+        return None
+    width, height, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", data[16:29])
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color)
+    if (not channels or not 1 <= width <= 256 or not 1 <= height <= 256
+            or depth not in (1, 2, 4, 8, 16) or compression or filtering or interlace):
+        return None
+    pixels = bytearray()
+    clean = bytearray(data[:8])
+    i = 8
+    for _ in range(256):
+        length = int.from_bytes(data[i:i+4], "big")
+        kind = data[i+4:i+8]
+        end = i + length + 12
+        if end > len(data) or zlib.crc32(data[i+4:end-4]) != int.from_bytes(data[end-4:end], "big"):
+            return None
+        if kind == b"IDAT":
+            pixels.extend(data[i+8:end-4])
+        elif kind == b"IHDR" and i != 8:
+            return None
+        elif kind == b"IEND":
+            if length or not pixels:
+                return None
+            expected = (1 + (width * channels * depth + 7) // 8) * height
+            inflater = zlib.decompressobj()
+            try:
+                if len(inflater.decompress(pixels, expected + 1)) != expected or not inflater.eof:
+                    return None
+            except zlib.error:
+                return None
+            clean.extend(data[i:end])
+            return {"kind": "png", "data": binascii.b2a_base64(clean, newline=False).decode("ascii")}
+        if kind in (b"IHDR", b"PLTE", b"tRNS", b"IDAT"):
+            clean.extend(data[i:end])
+        i = end
+    return None
+
+
 def _resolve_favicon(workspace_root, favicon_path):
     if not isinstance(workspace_root, str) or not workspace_root.startswith("/") or "\0" in workspace_root:
         return None
+    base = workspace_root.rstrip("/")
+    if not base:
+        return None
+    candidates = list(_FAVICON_CANDIDATES)
+    if isinstance(favicon_path, str) and "\0" not in favicon_path and len(favicon_path) <= 1024:
+        candidates.insert(0, favicon_path.removeprefix(base + "/"))
+    flags = posix.O_RDONLY | posix.O_NONBLOCK | posix.O_NOFOLLOW | posix.O_NOCTTY
     try:
-        if not _stat.S_ISDIR(posix.stat(workspace_root).st_mode):
-            return None
+        root = posix.open(base, flags | posix.O_DIRECTORY)
     except OSError:
         return None
-    base = workspace_root.rstrip("/") or "/"
-    candidates = []
-    if isinstance(favicon_path, str) and favicon_path and "\0" not in favicon_path and len(favicon_path) <= 1024:
-        candidates.append(favicon_path if favicon_path.startswith("/") else base + "/" + favicon_path)
-    candidates.extend(base + "/" + rel for rel in _FAVICON_CANDIDATES)
-    found = []
-    for cand in candidates:
-        if not cand.lower().endswith(_FAVICON_EXTS):
-            continue
-        try:
-            posix.lstat(cand)
-        except OSError:
-            continue
-        found.append(cand)
-    if not found:
-        return None
-    import os
     try:
-        root_real = os.path.realpath(workspace_root)
-        if not _stat.S_ISDIR(posix.stat(root_real).st_mode):
-            return None
-    except OSError:
-        return None
-    prefix = root_real if root_real.endswith("/") else root_real + "/"
-    flags = posix.O_RDONLY | posix.O_NONBLOCK | getattr(posix, "O_NOFOLLOW", 0)
-    for cand in found:
-        try:
-            real = os.path.realpath(cand)
-            if not real.startswith(prefix) or not real.lower().endswith(_FAVICON_EXTS):
+        for relative in candidates:
+            parts = relative.split("/")
+            if not relative.lower().endswith(".png") or any(p in ("", ".", "..") for p in parts):
                 continue
-            fd = posix.open(real, flags)
+            fd = root
             try:
+                for i, part in enumerate(parts):
+                    child = posix.open(part, flags | (posix.O_DIRECTORY if i < len(parts) - 1 else 0), dir_fd=fd)
+                    if fd != root:
+                        posix.close(fd)
+                    fd = child
                 st = posix.fstat(fd)
+                if _stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and 0 < st.st_size <= _FAVICON_CAP:
+                    data = posix.read(fd, _FAVICON_CAP + 1)
+                    if len(data) == st.st_size:
+                        icon = _project_png(data)
+                        if icon:
+                            return icon
+            except OSError:
+                continue
             finally:
-                posix.close(fd)
-            if _stat.S_ISREG(st.st_mode) and 0 < st.st_size <= _FAVICON_CAP:
-                return {"kind": "file", "path": real}
-        except OSError:
-            continue
+                if fd != root:
+                    posix.close(fd)
+    finally:
+        posix.close(root)
     return None
 
 
@@ -557,7 +586,10 @@ def scan(args):
 
 def main(args):
     thread_id = next((arg[9:] for arg in args if arg.startswith("--thread=")), None)
-    sys.stdout.write(_dumps(t3_threads(thread_id) if "--t3-only" in args else scan(args)))
+    output = _dumps(t3_threads(thread_id) if "--t3-only" in args else scan(args))
+    if len(output) > 2 * 1024 * 1024:
+        sys.exit(1)
+    sys.stdout.write(output)
 
 
 if __name__ == "__main__":

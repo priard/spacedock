@@ -17,6 +17,7 @@ Item {
   required property string key
   required property int index
   readonly property var dock: dockWindow.dock
+  readonly property bool vertical: dockWindow.vertical
   property var heldSection: null
   readonly property var section: heldSection || dockWindow.sectionsById[key] || null
   readonly property int ws: Number(key)
@@ -63,24 +64,28 @@ Item {
   readonly property int fullWidth: Fit.rowWidth(dockWindow.fit, count, pinnedCount)
   readonly property int stackWidth: Fit.stackWidth(dockWindow.iconSize, dockWindow.gap, count)
   readonly property int extraWidth: Math.max(0, fullWidth - stackWidth)
-  readonly property real rowWidth: (dockWindow.gridDragging || changing) && row.visible && row.implicitWidth > 0 ? row.implicitWidth : fullWidth
-  width: labelBox.width + content.width + pad * 2
-  // Its width once open, for the preview to take its place at once.
-  readonly property real openWidth: labelBox.width + rowWidth + pad * 2
-  height: dockWindow.slotSize
+  readonly property real rowWidth: (dockWindow.gridDragging || changing) && row.visible && row.naturalLength > 0 ? row.naturalLength : fullWidth
+  readonly property real length: labelBox.length + content.length + pad * 2
+  // The preview takes its final position before a folded stack expands.
+  readonly property real openLength: labelBox.length + rowWidth + pad * 2
+  width: vertical ? dockWindow.slotSize : length
+  height: vertical ? length : dockWindow.slotSize
 
   readonly property var sorter: dockWindow.workspaceDrag
   readonly property bool carried: sorter.source === sec
   readonly property bool lifted: carried && sorter.held
   z: carried ? 2 : 0
+  property real shift: sorter.shift(index)
+  property real lift: lifted ? Math.min(dockWindow.tipRoom,
+    Math.max(pad, dockWindow.across(sorter.travel) * dockWindow.inward + dockWindow.slotSize * 0.42)) : 0
+  Behavior on shift {
+    enabled: !sec.lifted && !sec.sorter.snap
+    NumberAnimation { duration: sec.sorter.duration; easing.type: Easing.OutCubic }
+  }
+  Behavior on lift { NumberAnimation { duration: sec.dock.duration(130); easing.type: Easing.OutCubic } }
   transform: Translate {
-    x: sec.sorter.shift(sec.index)
-    y: sec.lifted ? Math.max(-sec.dockWindow.tipRoom, Math.min(-sec.pad, sec.sorter.travel.y - sec.height * 0.42)) : 0
-    Behavior on x {
-      enabled: !sec.lifted && !sec.sorter.snap
-      NumberAnimation { duration: sec.sorter.duration; easing.type: Easing.OutCubic }
-    }
-    Behavior on y { NumberAnimation { duration: sec.dock.duration(130); easing.type: Easing.OutCubic } }
+    x: sec.vertical ? sec.lift * sec.dockWindow.inward : sec.shift
+    y: sec.vertical ? sec.shift : sec.lift * sec.dockWindow.inward
   }
   opacity: lifted && !sorter.valid ? 0.56 : 1
   Behavior on opacity { NumberAnimation { duration: sec.dock.duration(120) } }
@@ -106,7 +111,7 @@ Item {
   onShowRowChanged: {
     if (showRow) {
       syncKeys()
-      Qt.callLater(function() { if (sec.showRow) sec.rowBuilt = true })
+      Qt.callLater(function() { if (sec && sec.showRow) sec.rowBuilt = true })
     } else {
       rowBuilt = false
       if (Object.keys(leaving).length) leaving = ({})
@@ -166,7 +171,7 @@ Item {
     color: "#26000000"
     opacity: liftCard.opacity
     visible: opacity > 0
-    transform: Translate { y: sec.pad }
+    transform: Translate { x: -sec.dockWindow.inwardX * sec.pad; y: -sec.dockWindow.inwardY * sec.pad }
   }
 
   Rectangle {
@@ -225,9 +230,11 @@ Item {
 
   Item {
     id: labelBox
-    x: sec.pad
-    width: sec.plan.label || 0
-    height: parent.height
+    readonly property int length: sec.plan.label || 0
+    x: sec.vertical ? 0 : sec.pad
+    y: sec.vertical ? sec.pad : 0
+    width: sec.vertical ? sec.dockWindow.slotSize : length
+    height: sec.vertical ? length : sec.dockWindow.slotSize
 
     // The number in the middle, centred by the digits' own outline, not their
     // text box: side bearings and the room for descenders would set it off.
@@ -252,9 +259,11 @@ Item {
         visible: sec.dock.config.layoutIcons
         width: Math.round(sec.dockWindow.iconSize * 0.16)
         height: width
-        x: (parent.width - width) / 2
         // Align with the running dots and keep larger marks inside the slot.
-        y: parent.height - Math.max(height, sec.dockWindow.indicatorMargin + (sec.dockWindow.spacing.dot + height) / 2)
+        readonly property real inset: Math.max(0, sec.dockWindow.indicatorMargin + (sec.dockWindow.spacing.dot - height) / 2)
+        readonly property real cross: sec.dockWindow.leading ? inset : sec.dockWindow.slotSize - height - inset
+        x: sec.vertical ? cross : (parent.width - width) / 2
+        y: sec.vertical ? (parent.height - height) / 2 : cross
         readonly property string mode: (sec.heldSection ? sec.heldSection.layout : sec.dock.layouts[sec.key]) || ""
         source: visible ? sec.dock.layoutMarkSource(mode, label.color, sec.standalone) : ""
         sourceSize: Qt.size(width * 2, height * 2)
@@ -300,8 +309,10 @@ Item {
 
   Item {
     id: content
-    x: labelBox.x + labelBox.width
-    height: parent.height
+    x: sec.vertical ? 0 : labelBox.x + labelBox.width
+    y: sec.vertical ? labelBox.y + labelBox.height : 0
+    width: sec.vertical ? sec.dockWindow.slotSize : length
+    height: sec.vertical ? length : sec.dockWindow.slotSize
     // Only the folding animates here: room opening in the row is followed
     // frame by frame, or the clip would lag behind the icons it pushes.
     property real progress: sec.collapsed ? 0 : 1
@@ -310,10 +321,11 @@ Item {
       enabled: sec.dockWindow.animateFold
       NumberAnimation { duration: sec.dock.duration(220); easing.type: Easing.OutCubic }
     }
-    width: Math.round(sec.stackWidth + (sec.rowWidth - sec.stackWidth) * unfold)
+    readonly property real length: Math.round(sec.stackWidth + (sec.rowWidth - sec.stackWidth) * unfold)
 
-    Row {
+    DockRow {
       id: row
+      vertical: sec.vertical
       // Only the row needs clipping. The stack and its badge can hop above it.
       anchors.fill: parent
       clip: content.unfold < 1
@@ -326,8 +338,9 @@ Item {
       Repeater {
         id: cells
         model: sec.showRow ? keys : 0
-        delegate: Row {
+        delegate: DockRow {
           id: cell
+          vertical: sec.vertical
           required property string key
           required property int index
           readonly property var pos: sec.order[key]
@@ -335,22 +348,27 @@ Item {
           visible: gone || pos < sec.count
           enabled: !gone
           readonly property bool split: pos > 0 && pos === sec.pinnedCount
-          readonly property real centre: appIcon.x + appIcon.width / 2
+          readonly property real centre: sec.dockWindow.along(appIcon) + sec.dockWindow.slotSize / 2
           // 0 to 1 as the app comes, back to 0 as it goes.
           property real grow: 1
           // The row adds its spacing after every cell: at grow 0, minus that
           // spacing takes no room at all, so the gap opens with the icon.
-          width: grow < 1 ? (implicitWidth + row.spacing) * grow - row.spacing : implicitWidth
+          readonly property real length: grow < 1 ? (naturalLength + row.spacing) * grow - row.spacing : naturalLength
+          width: vertical ? implicitWidth : length
+          height: vertical ? length : implicitHeight
           opacity: grow
           transform: [
             Scale {
               origin.x: cell.implicitWidth / 2
-              origin.y: cell.height / 2
+              origin.y: cell.implicitHeight / 2
               xScale: 0.6 + 0.4 * cell.grow
               yScale: xScale
             },
             // Centred in the room it has so far.
-            Translate { x: (cell.width - cell.implicitWidth) / 2 }
+            Translate {
+              x: (cell.width - cell.implicitWidth) / 2
+              y: (cell.height - cell.implicitHeight) / 2
+            }
           ]
           NumberAnimation on grow {
             id: growth
@@ -360,7 +378,7 @@ Item {
             onRunningChanged: sec.mark(cell.key, running)
             onFinished: if (cell.gone) {
               var k = cell.key
-              Qt.callLater(function() { sec.depart(k) })
+              Qt.callLater(function() { if (sec) sec.depart(k) })
             }
           }
           onGoneChanged: {
@@ -379,20 +397,27 @@ Item {
           Item {
             id: splitSlot
             visible: cell.split
-            width: 1
-            height: Math.round(sec.dockWindow.slotSize * 0.45)
-            anchors.verticalCenter: parent.verticalCenter
+            width: sec.vertical ? sec.dockWindow.slotSize : 1
+            height: sec.vertical ? 1 : sec.dockWindow.slotSize
             Rectangle {
-              readonly property var line: cell.split ? Model.hairline(
-                sec.dockWindow.sectionsX + sec.x + content.x + cell.x + splitSlot.x,
-                sec.dockWindow.pixelScale) : sec.dockWindow._unitLine
-              x: line.offset
-              width: line.width
-              height: parent.height
+              readonly property int span: Math.round(sec.dockWindow.slotSize * 0.45)
+              readonly property var line: {
+                const w = sec.dockWindow
+                return cell.split ? Model.hairline(w.sectionsStart + w.along(sec) + w.along(content)
+                  + w.along(cell) + w.along(splitSlot), w.pixelScale) : w._unitLine
+              }
+              x: sec.vertical ? Math.round((parent.width - width) / 2) : line.offset
+              y: sec.vertical ? line.offset : Math.round((parent.height - height) / 2)
+              width: sec.vertical ? span : line.width
+              height: sec.vertical ? line.width : span
               color: sec.dividerColor
             }
           }
-          Item { visible: cell.split; width: sec.dockWindow.fit.splitGap; height: 1 }
+          Item {
+            visible: cell.split
+            width: sec.vertical ? 1 : sec.dockWindow.fit.splitGap
+            height: sec.vertical ? sec.dockWindow.fit.splitGap : 1
+          }
           AppIcon {
             id: appIcon
             dockWindow: sec.dockWindow
@@ -421,12 +446,10 @@ Item {
 
     Loader {
       id: stackLoader
-      height: parent.height
       readonly property bool wanted: sec.count > 0 && (sec.collapsed || content.unfold < 1)
       function load() {
         setSource(Qt.resolvedUrl("IconStack.qml"), {
           dockWindow: sec.dockWindow,
-          height: Qt.binding(function() { return stackLoader.height }),
           items: Qt.binding(function() { return sec.items.slice(0, Math.min(sec.count, Fit.STACK_MAX)) }),
           agentState: Qt.binding(function() { return sec.collapsed ? sec.agentState : "" }),
           urgent: Qt.binding(function() { return sec.urgent && sec.dock.config.attention === "bounce" }),

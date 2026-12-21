@@ -25,7 +25,9 @@ Item {
     onWantedChanged: if (wanted) setSource(Qt.resolvedUrl("Bounce.qml"), { active: true }); else setSource("")
     Component.onCompleted: if (wanted) setSource(Qt.resolvedUrl("Bounce.qml"), { active: true })
   }
-  implicitWidth: Fit.stackWidth(dockWindow.iconSize, dockWindow.gap, shown)
+  readonly property int length: Fit.stackWidth(dockWindow.iconSize, dockWindow.gap, shown)
+  implicitWidth: dockWindow.vertical ? dockWindow.slotSize : length
+  implicitHeight: dockWindow.vertical ? length : dockWindow.slotSize
 
   Repeater {
     model: stack.shown
@@ -33,8 +35,11 @@ Item {
       required property int index
       readonly property var entry: stack.items[index]
       readonly property string ownerKey: entry ? entry.key : ""
-      x: Math.round(stack.dockWindow.gap / 2) + index * stack.step
-      y: Math.round((stack.height - stack.small + (stack.shown - 1) * stack.rise) / 2) - index * stack.rise - stack.lift
+      readonly property real start: Math.round(stack.dockWindow.gap / 2) + index * stack.step
+      readonly property real cross: Math.round((stack.dockWindow.slotSize - stack.small) / 2
+        + stack.dockWindow.inward * ((index - (stack.shown - 1) / 2) * stack.rise + stack.lift))
+      x: stack.dockWindow.vertical ? cross : start
+      y: stack.dockWindow.vertical ? start : cross
       z: stack.shown - index
       width: stack.small
       height: stack.small
@@ -61,9 +66,11 @@ Item {
     onWantedChanged: if (wanted) load(); else setSource("")
     Component.onCompleted: if (wanted && !source.toString()) load()
     // Keep the ring clear of the next divider even at full pulse.
-    anchors.right: parent.right
-    anchors.rightMargin: item ? item.pulseMargin : 0
-    y: Math.round((stack.height - stack.small) / 2) - height * 0.5 - stack.lift
+    readonly property real start: stack.length - width - (item ? item.pulseMargin : 0)
+    readonly property real cross: (stack.dockWindow.slotSize - height) / 2
+      + stack.dockWindow.inward * (stack.small / 2 + stack.lift)
+    x: stack.dockWindow.vertical ? cross : start
+    y: stack.dockWindow.vertical ? start : cross
     z: 5
   }
 

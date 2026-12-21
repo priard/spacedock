@@ -7,7 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import "Model.js" as Model
 
-// A live picture of a workspace above its section: its windows where they
+// A live picture of a workspace beside its section: its windows where they
 // are on screen, the most recently used on top. Clicking a window focuses it,
 // clicking around them goes to the workspace. An empty workspace shows the
 // apps its label would start. Captures run only while the picture is shown.
@@ -31,7 +31,11 @@ Item {
   }) : dockWindow.area || { x: 0, y: 0, width: 16, height: 9 }
 
   readonly property int pad: Style.spacing.md
-  readonly property var boxSize: Model.fitSize(area.width, area.height, dockWindow.width * 0.45, dockWindow.previewHeight)
+  property real maxWidth: dockWindow.width
+  property real maxHeight: dockWindow.previewHeight + 2 * pad
+  readonly property real screenWidth: dockWindow.screen ? dockWindow.screen.width : dockWindow.width
+  readonly property var boxSize: Model.fitSize(area.width, area.height,
+    Math.min(screenWidth * 0.45, maxWidth - 2 * pad), Math.min(dockWindow.previewHeight, maxHeight - 2 * pad))
   readonly property int boxHeight: Math.round(boxSize.height)
   readonly property int boxWidth: Math.round(boxSize.width)
 
@@ -78,7 +82,7 @@ Item {
 
   // refreshMonitors() has no per-request completion signal. The cache can
   // veto a capture immediately, but cannot confirm that either output woke.
-  readonly property bool readyToCheck: shown && dockWindow.canPreview && Object.keys(sources).length > 0
+  readonly property bool readyToCheck: shown && !dock.sessionLocked && dockWindow.canPreview && Object.keys(sources).length > 0
     && Model.outputAwake(dockWindow.monitor, Quickshell.screens, Hyprland.monitors.values)
     && Model.outputAwake(monitor, Quickshell.screens, Hyprland.monitors.values)
   // A new object invalidates the previous approval even when a connector
@@ -101,7 +105,7 @@ Item {
     if (!renew) revoke()
     // Even switching away and back to the same monitor cancels the old reply.
     probe.sentAt = Date.now()
-    probe.submit(request ? ["timeout", "2", "hyprctl", "-j", "monitors"] : null)
+    probe.submit(request ? Model.boundedCommand(["hyprctl", "-j", "monitors"], 1048576, 2) : null)
   }
   onRequestChanged: checkOutputs(false)
   // Count from submission so a late reply cannot extend an old observation.

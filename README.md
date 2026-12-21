@@ -30,15 +30,39 @@ To update an existing installation, run
 omarchy plugin update priard.spacedock
 ```
 
-If two docks appear, turn off **Settings → Behavior → Omarchy dock**.
+On first launch, Spacedock checks Omarchy’s dock. If it is already disabled
+or off, the welcome bubble just shows how to open settings. Otherwise you
+can choose how the two docks work together.
+
+- **Hide dock** sets Omarchy’s visibility to **Off**. Its plugin stays enabled
+  so `Super+Alt+Space` opens the app grid. Omarchy restores minimized windows
+  and stops handling `Super+M`. Spacedock confirms the change and offers to
+  restore the previous visibility.
+- **Disable Omarchy dock plugin** selects **Minimize only**. This removes the second dock
+  and clears its background while keeping `Super+M` and the title bar’s
+  minus button working. Use Spacedock’s launcher instead of `Super+Alt+Space`.
+- **Keep both** or close the initial bubble to leave Omarchy unchanged.
+
+Right-click the app launcher or empty dock space and choose **Spacedock
+settings → Behavior → Omarchy dock** to change this later. The choices
+persist across restarts. If Omarchy’s dock fails to respond, check again in
+Settings. Spacedock never restarts the shared shell.
+
+For unattended setup, explicitly opt in by setting `"onboardingHideDock": true`
+in `~/.config/omarchy/spacedock.json` before first launch. This authorizes
+the same **Hide dock** action and its effects once. Spacedock consumes the
+flag before acting and asks separately about disabling the plugin. An
+existing installation without this flag gets the same choices as a new one.
 
 Your settings carry over. Spacedock follows Omarchy's display language.
 English and Polish are available.
 
 ## Remove
 
-If you turned off Omarchy's dock in Spacedock, turn it back on under
-**Settings → Behavior → Omarchy dock** first. Then run
+If you turned off Omarchy's dock or set it to **Minimize only** in Spacedock,
+set **Settings → Behavior → Omarchy dock** back to **On** first. This
+re-enables `omarchy.dock` and restores the saved visibility and background.
+Then run
 
 ```sh
 omarchy plugin remove priard.spacedock
@@ -46,6 +70,12 @@ omarchy plugin remove priard.spacedock
 
 Omarchy asks for confirmation before deleting the plugin directory.
 Your pins and preferences stay in `~/.config/omarchy/spacedock.json`.
+Save receipts (`.spacedock-last-save` and `.spacedock-moves`) can remain
+beside it. Cached file previews in `thumbs/`, rendered icons in `icons/` and
+the `backdrop` colour sample can remain under `$XDG_CACHE_HOME/spacedock`
+(default `~/.cache/spacedock`). You can remove those cache files once the
+dock has stopped. Remove any agent hooks or Hyprland fallback configuration
+you added separately.
 To keep the plugin installed but stop it, use `omarchy plugin disable priard.spacedock`.
 
 ## Dependencies
@@ -69,6 +99,9 @@ The following tools support individual features.
   addresses and the desktop portal provides the file picker.
 - **[Agent badges](#agent-badges)** can read local herdr sessions and
   T3 Code's SQLite database. Neither app is required to use the dock.
+  Turn off both **Agent status** and **Agent icons** under **Icons** to stop
+  local process scans and the database watcher. Turn off **Tailnet** under
+  **Extras** to stop local device discovery and clear the device list.
 
 ## Screenshots
 
@@ -134,10 +167,29 @@ Read about the [workspace model](docs/concept.md) and
   shelf starts with the apps pinned to Omarchy's dock, in the same order.
 - **Drag** an app onto a section to pin it there. Its windows follow from
   the original workspace once the pin is saved. Drag it onto the shelf to
-  pin it there or off the dock to unpin it. Right-click to pin, unpin or
-  close windows. When an app has several windows, its menu lets you
-  choose one. A section lists only its own windows. The shelf lists
-  windows across workspaces with their numbers.
+  pin it there or off the dock to unpin it. Right-click to pin, unpin,
+  minimize or close windows. When an app has several windows, its menu lets
+  you choose one to focus or minimize. A section lists only its own windows.
+  The shelf lists windows across workspaces with their numbers.
+- **Minimized windows.** Windows parked on Omarchy's `special:minimized`
+  workspace appear as static miniature cards beside Trash (hidden when none
+  are minimized, and reachable in **»** when space runs out). Hover for the
+  app name and window title, click to restore on the current workspace, or
+  right-click to restore here, return to the original workspace, or close.
+  Clicking a pinned app in its workspace (or on the shelf) restores its
+  matching minimized window instead of launching a duplicate.
+  Each miniature captures a single frame once Hyprland confirms both outputs
+  are awake and the session is unlocked. While the tray is visible, the dock
+  rechecks once per second. A lock, sleep, unknown state or a reply older than
+  two seconds releases the frame. Hidden trays release it too. Turn off
+  **Settings → Workspaces → Minimized window thumbnails** to use icon cards. Right-click any running app to minimize it, run
+  `omarchy-shell spacedock minimize` for the focused window, or choose
+  **Settings → Behavior → Omarchy dock → Minimize only** (disables the
+  built-in `omarchy.dock` plugin and keeps Omarchy's dock background clear so
+  Hyprland blur settings stay intact) so floating titlebar `−` buttons and
+  `Super + M` minimize directly into Spacedock without showing a second dock.
+  Setting **Omarchy dock** to **Off** runs `omarchy dock visibility off`, which
+  also restores any windows currently minimized on `special:minimized`.
 - **Collapse.** Sections other than the one in front fold into a small stack
   and open out when you rest the pointer on them or go to the workspace.
   Folded sections and the shelf show up to three full-opacity icons.
@@ -156,7 +208,7 @@ Read about the [workspace model](docs/concept.md) and
   part to make room where it will land. Run `omarchy-shell spacedock apps`
   to toggle the app grid even with the button hidden.
 - **Pin a folder.** Drag one local directory from Files onto the dock, then
-  release it on **+ Pin folder** above the folder row. This adds a shortcut
+  release it on **+ Pin folder** beside the folder shortcuts. This adds a shortcut
   even when the row is empty. Dropping on an existing folder copies the
   directory into it. The pin target stays hidden for existing shortcuts.
 - **Folders.** Choose a fan of recent files, a grid or a list.
@@ -197,7 +249,7 @@ Read about the [workspace model](docs/concept.md) and
   into smaller batches. For an app to receive multiple files at once, its
   desktop entry must accept a list (an unquoted `%F` or `%U` argument
   in `Exec`). For other apps, drop one file at a time.
-- **Trash.** The basket at the far right fills when there are items in the
+- **Trash.** The basket at the end of the dock fills when there are items in the
   system Trash. Hover for the count, or enable a badge in Settings → Extras.
   Drop local files and folders on it to move them to Trash. Click to open
   it in your default file manager. Flea 0.4.3 opens the local Trash folder
@@ -244,6 +296,9 @@ Read about the [workspace model](docs/concept.md) and
   so with **Blur** on Spacedock turns on the same glass Omarchy's dock and
   bar use whenever blur is currently off, leaving custom user or theme blur
   settings alone. A session that renders on the CPU stays without blur.
+  With auto-hide off and Hyprland's blur optimizations enabled, the dock
+  blurs the wallpaper so nearby windows don't change its tint. Popups and
+  auto-hidden docks still blur the windows underneath them.
   With **Background → None** or zero opacity, only the active workspace
   has a tinted highlight with local blur where the compositor supports it.
   Choosing **None** turns off the dock border and hides its switch.
@@ -258,16 +313,22 @@ Read about the [workspace model](docs/concept.md) and
   custom icons and the desktop theme. If an SVG fails to load, the dock
   keeps the last working icon set. It checks SVG files with the Qt
   image decoder before replacing the cache.
-- **Auto-hide**: smart (the default: only while a window reaches under the
-  dock), always or off; the bottom edge brings it back, and the dock stays
-  out while the pointer rests on that edge. Smart auto-hide is also a
-  switch in the apps button's right-click menu. A scratchpad hides the dock on
-  its own monitor.
+- **Dock position.** Right-click the apps button or empty dock space and
+  choose **Dock position**, or use **Settings → Behavior → Dock position**.
+  Pick any edge free of the Omarchy bar. A hidden bar leaves all four
+  available. If the bar moves onto the dock's edge, the dock temporarily
+  moves to the opposite edge and returns once its preferred edge is free.
+- **Auto-hide.** Smart (the default) hides the dock when a window reaches
+  its edge. You can also choose Always or Off. Rest the pointer on the
+  chosen screen edge to bring the dock back and keep it open. Smart
+  auto-hide is also a switch in the apps button's right-click menu.
+  A scratchpad hides the dock on its own monitor.
 - **Previews.** Rest the pointer on another workspace to see it live; click
   a window to jump to it. Up to four visible windows stream live. The
   others remain clickable with their app icons. Capture waits for Hyprland
-  to confirm both displays are awake. It stops when either goes to sleep
-  or power information is more than 1.5 seconds old. With a folder or
+  to confirm both displays are awake and the session is unlocked. A lock,
+  missing lock data, sleep or a report older than 1.5 seconds stops capture.
+  Turn off **Workspace previews** under **Workspaces** to disable them. With a folder or
   menu open, or while a display sleeps, the dock checks monitor state
   once a second so it can release focus and return on wake.
 - **Agent badges.** A terminal running a coding agent shows whether it works,
@@ -322,7 +383,7 @@ also detects in-place edits to `.desktop` files directly inside the XDG
   "layoutIcons": true,
   "folders": [{ "path": "~/Downloads", "name": "Downloads", "icon": "folder-download",
                 "sort": "added", "view": "auto", "display": "stack" }],
-  "autohide": "smart",
+  "position": "bottom", "autohide": "smart",
   "background": "theme", "opacity": 85, "blur": true, "shadow": false,
   "corners": "theme", "density": "compact",
   "iconSize": 36, "hover": "lift", "attention": "bounce", "menuButton": "grid",
@@ -330,10 +391,13 @@ also detects in-place edits to `.desktop` files directly inside the XDG
 }
 ```
 
+`position` accepts `top`, `bottom` (default), `left` or `right` and applies to
+all monitors. Each dock fits its icons to the space on its own screen.
+
 Pins are desktop ids. `shelf: false` hides the shelf (its pins are kept),
 `collapse: false` shows every section open; `defaultSpaces: false` drops
 the monitor's empty workspaces 1–5. `layoutIcons: true` marks each workspace's layout
-under its number, as Omarchy's bar does: a square tiles, a circle scrolls, a
+next to its number, as Omarchy's bar does: a square tiles, a circle scrolls, a
 triangle floats. A folder's `icon` is `folder`,
 `folder-download`, `folder-documents`, `folder-pictures`, `folder-music` or
 `folder-videos`. Its `sort` is `added`,
@@ -422,7 +486,10 @@ rest):
   need your attention first; threads sharing a project group into a
   collapsible tree with project badges, and selecting one opens it directly
   in T3 Code. The badge includes threads outside the menu. The threads are
-  read from T3 Code's database, read-only, whenever it changes. A temporary
+  read from T3 Code's database, read-only, whenever it changes. Project
+  badges support emoji, monograms and non-interlaced PNG files up to
+  256 × 256 pixels and 64 KiB. Other images use a monogram. The helper
+  validates PNG data and strips metadata before passing it to Qt. A temporary
   read error keeps the previous result while the dock retries.
 
 "Agent status" and "Agent icons" on the Icons settings page turn either off.

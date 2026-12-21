@@ -43,6 +43,89 @@ function canVisit(id) {
     && /^[1-9][0-9]{0,9}$/.test(String(id)) && Number(id) <= 2147483647
 }
 
+// Omarchy parks minimized windows on this special workspace and tags them with
+// `omarchy-minimized-from-<id>` so they can return where they came from.
+var MINIMIZED_WORKSPACE = "special:minimized"
+var MINIMIZED_THUMBS = 8
+
+function isMinimizedWorkspace(name) {
+  return String(name || "") === MINIMIZED_WORKSPACE
+}
+
+function minimizedOrigin(tags) {
+  if (!Array.isArray(tags)) return 0
+  for (var i = 0; i < tags.length; i++) {
+    var m = /^omarchy-minimized-from-([1-9][0-9]{0,9})\*?$/.exec(String(tags[i] || ""))
+    if (m && canVisit(Number(m[1]))) return Number(m[1])
+  }
+  return 0
+}
+
+function minimizedOriginTags(tags) {
+  if (!Array.isArray(tags)) return []
+  var out = []
+  for (var i = 0; i < tags.length; i++) {
+    var tag = String(tags[i] || "")
+    if (/^omarchy-minimized-from-[0-9]+$/.test(tag) && out.indexOf(tag) < 0) out.push(tag)
+  }
+  return out
+}
+
+// Plain-text tooltip for a minimized window: bounded and stripped of control
+// or directional characters, avoiding duplication when title matches app name.
+function minimizedTooltip(appName, title) {
+  function clean(s, max) {
+    return clip(String(s || "").replace(/[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g, " "), max)
+  }
+  var app = clean(appName, 48)
+  var win = clean(title, 96)
+  if (app && win) return app.toLowerCase() === win.toLowerCase() ? app : app + " — " + win
+  return win || app
+}
+
+// Fit a miniature window card inside an iconSize square while preserving the
+// window's approximate shape without becoming too narrow or flat to read.
+function minimizedCardSize(windowSize, iconSize) {
+  var s = typeof iconSize === "number" && isFinite(iconSize) && iconSize > 0 ? iconSize : 36
+  var w = Array.isArray(windowSize) && windowSize[0] > 0 ? windowSize[0] : 16
+  var h = Array.isArray(windowSize) && windowSize[1] > 0 ? windowSize[1] : 10
+  var ratio = Math.max(0.62, Math.min(1.55, w / h))
+  if (ratio >= 1) return { width: Math.round(s), height: Math.max(12, Math.round(s / ratio)) }
+  return { width: Math.max(12, Math.round(s * ratio)), height: Math.round(s) }
+}
+
+// Re-verify a minimized window by its Wayland handle before acting on it.
+function liveMinimized(original, minimizedList) {
+  if (!original || !original.toplevel || !Array.isArray(minimizedList)) return null
+  for (var i = 0; i < minimizedList.length; i++) {
+    var w = minimizedList[i]
+    if (w && w.toplevel === original.toplevel) return w
+  }
+  return null
+}
+
+// Find a minimized window matching an app icon click: in a workspace section
+// only a window minimized from that workspace matches; on the shelf prefer
+// one from the active workspace, else any minimized window of that app.
+function minimizedMatch(minimizedList, key, ws, activeWs) {
+  if (!key || !Array.isArray(minimizedList) || !minimizedList.length) return null
+  if (ws >= 1) {
+    for (var i = 0; i < minimizedList.length; i++) {
+      var w = minimizedList[i]
+      if (w && w.key === key && w.originWs === ws) return w
+    }
+    return null
+  }
+  var fallback = null
+  for (var j = 0; j < minimizedList.length; j++) {
+    var m = minimizedList[j]
+    if (!m || m.key !== key) continue
+    if (activeWs >= 1 && m.originWs === activeWs) return m
+    if (!fallback) fallback = m
+  }
+  return fallback
+}
+
 // How long an animation meant to take `ms` runs: "theme" follows Omarchy's
 // animations toggle (`omarchy toggle animations`), "reduced" runs it in half
 // the time whatever Omarchy says, "off" skips it.
@@ -88,6 +171,19 @@ function editFolder(raw, index, patch) {
     return list
   }
   return null
+}
+
+// Only a visible bar reserves an edge. A conflict changes the live position,
+// never the preference saved on disk.
+var DOCK_EDGES = ["top", "bottom", "left", "right"]
+
+function availablePositions(barEdge) {
+  return DOCK_EDGES.filter(function(edge) { return edge !== barEdge })
+}
+
+function dockPosition(preferred, barEdge) {
+  if (preferred !== barEdge) return preferred
+  return { top: "bottom", bottom: "top", left: "right", right: "left" }[preferred]
 }
 
 // Config from disk: anything unexpected falls back to the default.
@@ -140,6 +236,7 @@ function normalizeConfig(raw) {
     // Animations: "theme" follows Omarchy's toggle, "reduced" shortens them.
     motion: choice(c.motion, ["theme", "reduced", "off"]),
     // Behaviour: "smart" hides while a window reaches under the dock.
+    position: choice(c.position, DOCK_EDGES, "bottom"),
     autohide: choice(c.autohide, ["off", "smart", "always"], "smart"),
     // The button at the dock's start: "menu" (Omarchy menu), "grid"
     // (Omarchy's app launcher) or "hidden".
@@ -152,6 +249,7 @@ function normalizeConfig(raw) {
     // A section with one app folds too; off, that app shows full size.
     collapseSingle: c.collapseSingle === true,
     previews: c.previews !== false,
+    minimizedPreviews: c.minimizedPreviews !== false,
     // Coding agents: their state as a badge, their logo on the terminal.
     agentStatus: c.agentStatus !== false,
     agentIcons: c.agentIcons !== false,
@@ -166,6 +264,8 @@ function normalizeConfig(raw) {
     driveFolder: folderOptions(c.driveFolder),
     trash: c.trash !== false,
     trashCount: c.trashCount === true,
+    onboardingSeen: c.onboardingSeen === true,
+    onboardingAutoHid: c.onboardingAutoHid === true,
     pins: pins,
     folders: folders
   }
@@ -856,14 +956,16 @@ function trashCount(text) {
   return match ? Number(match[1]) : -1
 }
 
-// Whether a window covers the strip of height h along the bottom of area.
-// windows: [{ at, size }] in layout coordinates.
-function coversBottom(windows, area, h) {
-  var top = area.y + area.height - h
+// Intersect the selected edge strip with windows in logical layout coordinates.
+function coversEdge(windows, area, edge, depth) {
+  var x = area.x, y = area.y, right = x + area.width, bottom = y + area.height
+  if (edge === "left") right = Math.min(right, x + depth)
+  else if (edge === "right") x = Math.max(x, right - depth)
+  else if (edge === "top") bottom = Math.min(bottom, y + depth)
+  else y = Math.max(y, bottom - depth)
   return windows.some(function(w) {
-    if (!w.at || !w.size) return false
-    return w.at[1] + w.size[1] > top && w.at[1] < area.y + area.height
-      && w.at[0] + w.size[0] > area.x && w.at[0] < area.x + area.width
+    return !!w.at && !!w.size && w.at[0] + w.size[0] > x && w.at[0] < right
+      && w.at[1] + w.size[1] > y && w.at[1] < bottom
   })
 }
 
@@ -878,21 +980,47 @@ function outputPresent(monitor, screens, monitors) {
   return screens.some(function(s) { return s && s.name === monitor.name && s.width > 0 && s.height > 0 })
 }
 
+// Enforce a byte ceiling before the QML collector and keep dynamic input in argv.
+// Read one extra byte so consumers can reject an overlong response.
+function boundedCommand(args, limit, seconds) {
+  return ["/usr/bin/timeout", "-k", "1", String(seconds), "/usr/bin/bash", "-o", "pipefail", "-c",
+    'cap=$1; shift; "$@" | /usr/bin/head -c "$cap"', "bounded", String(limit + 1)].concat(args)
+}
+
+// Omarchy's own session-lock check uses this Hyprland field. WORKSPACE
+// short-circuits the lock check, so its absence of LOCK proves nothing.
+function unlocked(report) {
+  var reasons = report && report.solitaryBlockedBy
+  return Array.isArray(reasons) && reasons.every(function(reason) {
+    return typeof reason === "string" && reason !== "LOCK" && reason !== "WORKSPACE"
+  })
+}
+
 function awake(report) {
   return !!report && report.dpmsStatus === true && (report.disabled === undefined || report.disabled === false)
 }
 
 function outputAwake(monitor, screens, monitors) {
   return outputPresent(monitor, screens, monitors) && awake(monitor.lastIpcObject)
+    && monitors.every(function(m) { return m && unlocked(m.lastIpcObject) })
 }
 
 // The cached monitor objects can predate the hover. Require both outputs
 // in the same reply to this preview's own request, including their ids.
-function previewOutputsAwake(text, dock, source) {
+function previewOutputs(text) {
   if (!text || text.length > 1048576) return false
   var outputs
   try { outputs = JSON.parse(text) } catch (e) { return false }
-  if (!Array.isArray(outputs)) return false
+  if (!Array.isArray(outputs) || outputs.length > 128 || !outputs.every(unlocked)) return false
+  return outputs
+}
+
+function previewOutputsAwake(text, dock, source) {
+  return checkedOutputsAwake(previewOutputs(text), dock, source)
+}
+
+function checkedOutputsAwake(outputs, dock, source) {
+  if (!outputs) return false
   return [dock, source].every(function(m) {
     if (!m || !m.name || !Number.isInteger(m.id) || m.id < 0) return false
     var match = outputs.filter(function(o) { return o && (o.name === m.name || o.id === m.id) })
@@ -984,7 +1112,7 @@ function agentOwners(windows) {
   var byPid = Object.create(null)
   windows.forEach(function(w) {
     if (!(w.pid > 1)) return
-    byPid[w.pid] = w.pid in byPid || !w.address || isT3Code(w.key) ? null : w
+    byPid[w.pid] = w.pid in byPid || !w.address || w.minimized || isT3Code(w.key) ? null : w
   })
   return byPid
 }
@@ -1041,7 +1169,9 @@ function parseAgentReport(session, state, pids) {
   state = String(state || "")
   if (!/^[A-Za-z0-9._:-]{1,128}$/.test(session)) return null
   if (["working", "waiting", "done", "end"].indexOf(state) < 0) return null
-  var list = String(pids || "").split(",").map(Number).filter(function(p) { return p > 1 && p === Math.floor(p) })
+  pids = String(pids || "")
+  if (pids.length > 512) return null
+  var list = pids.split(",").map(Number).filter(function(p) { return Number.isInteger(p) && p > 1 && p <= 4194304 })
   if (!list.length && state !== "end") return null
   return { session: session, state: state, pids: list.slice(0, 32) }
 }
@@ -1147,9 +1277,10 @@ function mergeAgentScan(previous, scan, requested, current) {
 
 // Only an actual array can replace the last successful query, including [].
 function parseT3Threads(text) {
+  if (!text || text.length > 2097152) return null
   try {
     var rows = JSON.parse(text)
-    if (Array.isArray(rows) && rows.every(function(r) { return r && typeof r === "object" })) return rows
+    if (Array.isArray(rows) && rows.length <= 12 && rows.every(function(r) { return r && typeof r === "object" })) return rows
   } catch (e) {}
   return null
 }
@@ -1232,10 +1363,9 @@ function t3ProjectIcon(title, raw) {
       if (emoji.length >= 1 && emoji.length <= 16 && !/[\x00-\x1f]/.test(emoji))
         return { kind: "emoji", emoji: emoji }
     }
-    if (raw.kind === "file" && typeof raw.path === "string") {
-      var p = raw.path
-      if (p.charAt(0) === "/" && p.length <= 1024 && !/\0/.test(p) && /\.(?:svg|png|ico|webp|jpe?g|gif)$/i.test(p))
-        return { kind: "file", url: fileUrl(p), text: fallbackText, color: fallbackColor }
+    if (raw.kind === "png" && typeof raw.data === "string" && raw.data.length <= 87384
+        && /^iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(raw.data)) {
+      return { kind: "png", url: "data:image/png;base64," + raw.data, text: fallbackText, color: fallbackColor }
     }
     if (raw.kind === "monogram") {
       var color = typeof raw.color === "string" && Object.prototype.hasOwnProperty.call(T3_ICON_DARK, raw.color)
@@ -1533,10 +1663,104 @@ function omarchyPins(text) {
 }
 
 var omarchyDockModes = ["always", "first-app", "hidden"]
+var OMARCHY_DOCK_CHOICES = ["off", "minimize", "on"]
 
 function omarchyDockMode(on, saved) {
   if (!on) return "off"
   return omarchyDockModes.indexOf(saved) >= 0 ? saved : "first-app"
+}
+
+function omarchyDockBackgroundRestore(saved) {
+  return saved === "auto" || saved === "glassy" ? saved : ""
+}
+
+// Parse `omarchy plugin list --json` and return true/false for `id`'s enabled
+// state, or null when the output cannot be read or omits that plugin.
+// Note: Omarchy's `active` field only applies to bar plugins, so service
+// plugins like `omarchy.dock` always report `active: false`.
+function parsePluginEnabled(text, id) {
+  if (!text || text.length > 524288 || !id) return null
+  var list
+  try { list = JSON.parse(text) } catch (e) { return null }
+  if (!Array.isArray(list)) return null
+  for (var i = 0; i < list.length; i++) {
+    var p = list[i]
+    if (p && p.id === id && typeof p.enabled === "boolean") return p.enabled
+  }
+  return null
+}
+
+// Derive the 3-way Omarchy dock state from live reads:
+//   - `choice`:            configured mode ("off" | "minimize" | "on", or "" if unknown)
+//   - `active`:            true only when Omarchy's dock is actually on screen
+//   - `minimizeReady`:     built-in plugin disabled while visibility != "off"
+//   - `needsRestart`:      plugin enabled in config yet fails to answer IPC
+//   - `needsPluginEnable`: visibility is "off" while plugin is still disabled
+function omarchyDockState(pluginEnabled, visibility, pluginLoaded) {
+  var vis = String(visibility || "").trim()
+  var visOn = omarchyDockModes.indexOf(vis) >= 0
+  var known = vis === "off" || visOn
+  var needsRestart = pluginEnabled === true && pluginLoaded === false
+  var needsPluginEnable = pluginEnabled === false && vis === "off"
+  var minimizeReady = pluginEnabled === false && visOn
+  var active = visOn && pluginEnabled === true && pluginLoaded === true
+  var choice = !known ? "" : minimizeReady ? "minimize" : visOn ? "on" : "off"
+  return {
+    known: known,
+    active: active,
+    minimizeReady: minimizeReady,
+    choice: choice,
+    needsRestart: needsRestart,
+    needsPluginEnable: needsPluginEnable
+  }
+}
+
+// Ordered `omarchy` CLI steps and pre/post config patches to move Omarchy's
+// dock to target ("off" | "minimize" | "on").
+//   - `prePatch`:  saved BEFORE running CLI steps; abort if saving fails so
+//                  restore preferences are never lost.
+//   - `postPatch`: saved AFTER all CLI steps succeed (e.g., clearing a saved
+//                  background only once it has been restored).
+// Minimize-only keeps the glass toggle off. Leaving that mode restores
+// the previous background unless the user has already changed it.
+function omarchyDockPlan(target, state) {
+  var vis = String((state && state.visibility) || "").trim()
+  var bg = String((state && state.background) || "").trim()
+  var enabled = state ? state.pluginEnabled : null
+  var mode = omarchyDockMode(true, state ? state.savedMode : "")
+  var savedBg = omarchyDockBackgroundRestore(state ? state.savedBg : "")
+  var curBg = omarchyDockBackgroundRestore(bg)
+  var steps = []
+  var prePatch = {}
+  var postPatch = {}
+
+  if (target === "off") {
+    if (omarchyDockModes.indexOf(vis) >= 0) prePatch.omarchyDockRestore = vis
+    if (vis !== "off") steps.push(["omarchy", "dock", "visibility", "off"])
+    if (savedBg && bg === "none") steps.push(["omarchy", "dock", "background", savedBg])
+    if (savedBg) postPatch.omarchyDockBackgroundRestore = ""
+    if (enabled === false) steps.push(["omarchy", "plugin", "enable", "omarchy.dock"])
+    return { steps: steps, prePatch: prePatch, postPatch: postPatch, ensureActive: false }
+  }
+
+  if (target === "minimize") {
+    if (omarchyDockModes.indexOf(vis) >= 0) prePatch.omarchyDockRestore = vis
+    if (bg !== "none" && curBg) prePatch.omarchyDockBackgroundRestore = curBg
+    if (enabled !== false) steps.push(["omarchy", "plugin", "disable", "omarchy.dock"])
+    if (bg !== "none") steps.push(["omarchy", "dock", "background", "none"])
+    if (vis === "off") steps.push(["omarchy", "dock", "visibility", mode])
+    return { steps: steps, prePatch: prePatch, postPatch: postPatch, ensureActive: false }
+  }
+
+  if (target === "on") {
+    if (savedBg && bg === "none") steps.push(["omarchy", "dock", "background", savedBg])
+    if (savedBg) postPatch.omarchyDockBackgroundRestore = ""
+    if (vis === "off") steps.push(["omarchy", "dock", "visibility", mode])
+    if (enabled === false) steps.push(["omarchy", "plugin", "enable", "omarchy.dock"])
+    return { steps: steps, prePatch: prePatch, postPatch: postPatch, ensureActive: true }
+  }
+
+  return { steps: steps, prePatch: prePatch, postPatch: postPatch, ensureActive: false }
 }
 
 // ---- contrast ---------------------------------------------------------------
@@ -1762,18 +1986,26 @@ function tailnetFolded(mode, count) {
 // Taildrop is on for this tailnet; nothing when Tailscale is not running.
 function parseTailnet(raw) {
   var none = { devices: [], fileSharing: false }
+  if (!raw || raw.length > 8388608) return none
   var s
   try { s = JSON.parse(raw || "") } catch (e) { return none }
   if (!s || s.BackendState !== "Running") return none
+  if (!s.Peer || typeof s.Peer !== "object" || Array.isArray(s.Peer) || Object.keys(s.Peer).length > 4096) return none
   var self = s.Self || {}
+  if (self.Capabilities && !Array.isArray(self.Capabilities)) return none
   var cap = "https://tailscale.com/cap/file-sharing"
   var fileSharing = !!(self.CapMap && self.CapMap[cap] !== undefined) || (self.Capabilities || []).indexOf(cap) >= 0
   var devices = []
   for (var id in s.Peer || {}) {
     var p = s.Peer[id] || {}
+    if (p.Online !== true || id.length > 256 || typeof p.DNSName !== "string"
+        || p.DNSName.length > 254 || (p.HostName && (typeof p.HostName !== "string" || p.HostName.length > 255))
+        || (p.OS && (typeof p.OS !== "string" || p.OS.length > 64))) continue
     var dns = String(p.DNSName || "").replace(/\.$/, "")
-    if (!p.Online || /\.mullvad\.ts\.net$/i.test(dns)) continue
+    if (/\.mullvad\.ts\.net$/i.test(dns)) continue
     var ips = p.TailscaleIPs || []
+    if (!Array.isArray(ips) || ips.length > 64 || !ips.every(function(ip) { return typeof ip === "string" && ip.length <= 64 })) continue
+    if (devices.length >= 512) return none
     var host = String(p.HostName || "")
     // Tailscale grades each peer for Taildrop; older daemons say nothing, then same owner.
     var target = typeof p.TaildropTarget === "number" && p.TaildropTarget !== 0 ? p.TaildropTarget === 1
@@ -1849,10 +2081,11 @@ function driveLabel(value) {
 // cards). Keep the disk sequence from discovery: a replacement can reuse
 // the same device name and mount point before the user chooses Eject.
 function parseDrives(raw) {
+  if (!raw || raw.length > 4194304) return null
   var list
   // Only a valid inventory can tell us that a drive was unplugged.
   try { list = JSON.parse(raw).blockdevices } catch (e) { return null }
-  if (!Array.isArray(list)) return null
+  if (!Array.isArray(list) || list.length > 4096) return null
   var byPath = Object.create(null)
   list.forEach(function(b) { if (b && b.path) byPath[b.path] = b })
   function top(b) {
@@ -1886,7 +2119,12 @@ if (typeof module !== "undefined") module.exports = {
   driveArt: driveArt, parseDrives: parseDrives, DRIVE_ICON: DRIVE_ICON,
   deviceArt: deviceArt, TAILNET_FOLDS: TAILNET_FOLDS, tailnetFolded: tailnetFolded, parseTailnet: parseTailnet, currentPeer: currentPeer, osGlyph: osGlyph,
   contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, hairline: hairline,
-  omarchyDockModes: omarchyDockModes, omarchyDockMode: omarchyDockMode, omarchyPins: omarchyPins,
+  omarchyDockModes: omarchyDockModes, OMARCHY_DOCK_CHOICES: OMARCHY_DOCK_CHOICES, omarchyDockMode: omarchyDockMode, omarchyDockBackgroundRestore: omarchyDockBackgroundRestore, omarchyPins: omarchyPins,
+  parsePluginEnabled: parsePluginEnabled, omarchyDockState: omarchyDockState, omarchyDockPlan: omarchyDockPlan,
+  MINIMIZED_WORKSPACE: MINIMIZED_WORKSPACE, MINIMIZED_THUMBS: MINIMIZED_THUMBS,
+  isMinimizedWorkspace: isMinimizedWorkspace, minimizedOrigin: minimizedOrigin, minimizedOriginTags: minimizedOriginTags,
+  minimizedTooltip: minimizedTooltip, minimizedCardSize: minimizedCardSize, liveMinimized: liveMinimized,
+  minimizedMatch: minimizedMatch,
   pinMove: pinMove, trackPinMoves: trackPinMoves,
   isSpaceId: isSpaceId, canVisit: canVisit, liveWindows: liveWindows, folderList: folderList, editFolder: editFolder, validFolderPath: validFolderPath,
   pinFolderPath: pinFolderPath, hasBackground: hasBackground,
@@ -1895,7 +2133,7 @@ if (typeof module !== "undefined") module.exports = {
   SLOTS: SLOTS, spaceBlock: spaceBlock, spaceSlot: spaceSlot, parseMonitorBlocks: parseMonitorBlocks, monitorBlock: monitorBlock,
   spaceIds: spaceIds, buildSections: buildSections, shelfItems: shelfItems, pinnedCount: pinnedCount, nextWindow: nextWindow,
   windowChoices: windowChoices, menuSectionChecks: menuSectionChecks, updateAttention: updateAttention, windowUrgency: windowUrgency,
-  monitorArea: monitorArea, coversBottom: coversBottom, outputAwake: outputAwake, scratchpadOpen: scratchpadOpen,
+  monitorArea: monitorArea, coversEdge: coversEdge, availablePositions: availablePositions, dockPosition: dockPosition, outputAwake: outputAwake, scratchpadOpen: scratchpadOpen,
   outputPresent: outputPresent, previewOutputsAwake: previewOutputsAwake,
   fitSize: fitSize, previewCaptures: previewCaptures,
   parseListing: parseListing, sameFolderRows: sameFolderRows,

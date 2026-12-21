@@ -6,7 +6,7 @@ The popup test skips if Sway, Quickshell or Omarchy's
 Commons module is absent.
 
 With Qt 6 `qmltestrunner`, `tests/dock-geometry.test.mjs` exercises the dock
-at different widths, including overflow, shadow visibility, layout changes
+on all four edges, including auto-hide, overflow, shadow visibility, layout changes
 and replacement of a drive or Taildrop recipient during a drag. Additional
 cases check the Trash confirmation at double scale on short displays.
 The same suite checks all three spacing options, folded stacks, the blur region after
@@ -27,6 +27,15 @@ menu updates, replacement of watched paths and thumbnail timeouts.
 The monitor tests simulate silent power changes on one or both outputs.
 They check that the dock refreshes a sleeping output after a popup
 closes and that the refresh timer stops once the display is awake.
+The capture tests also simulate a lock with DPMS still on, missing lock
+information, late replies and an expired approval without a socket event.
+
+The private display tests use a recording Omarchy CLI to verify that the
+welcome screen respects existing settings, one-time consent, cancellation
+and external edits. They also cover failed writes, a failed IPC probe, a
+retry and restoration of the original dock visibility and background.
+A local fixture checks that disabling agent badges and Tailnet releases
+their data and workers.
 
 `tests/live/t3-watch.test.mjs` uses Node with `node:sqlite`, Quickshell
 and `inotifywait`. It creates a temporary database for each journal mode
@@ -53,7 +62,14 @@ menu replaces **»**. It then waits for idle overlay removal. No key or pointer 
 file actions, captures or shell IPC are needed. Sway cannot test Hyprland
 focus grabs. A missing Hyprland connection is expected in this isolated run.
 
-The second fixture starts the entry point with a temporary home, synthetic
+The position fixture moves the dock through settings and its context menu
+on both landscape and portrait outputs. A second layer-shell surface acts as
+the Omarchy bar. It moves to all four edges and parks offscreen while hidden.
+The test checks menu bounds, grid drop coordinates, the active dock edge and
+the saved preference. The offscreen Qt Quick tests also check smart hiding
+with dialogs and pointer reveal, hold and dismissal on every edge.
+
+The services fixture starts the entry point with a temporary home, synthetic
 application library and local folders. It checks startup, opens a subfolder,
 changes a file and a desktop entry under the same watcher and switches to
 another folder. It replaces both watched directories and verifies subsequent

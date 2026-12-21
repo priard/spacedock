@@ -1,5 +1,6 @@
 .pragma library
 
+// Widths measure length along the chosen edge, including on vertical docks.
 // All dimensions are logical pixels. Only the original lists, the requested
 // folds and the theme enter the solver. Never measure a live (possibly
 // hidden, animating, or already compressed) delegate to decide if it fits.
@@ -58,7 +59,7 @@ function metrics(input, p, size, tightness) {
   p.moreWidth = p.slot
 }
 
-// Mirror the two Rows in DockWindow, including the separators and their
+// Mirror the two DockRows in DockWindow, including the separators and their
 // gaps. A folded group's count is the number reachable by opening the stack.
 function measure(input, p) {
   var width = 2 * p.gap, slots = 0, sections = 0
@@ -93,6 +94,7 @@ function measure(input, p) {
     add(tailnet.folded ? p.slot : rowWidth(p, tailnet.count))
   }
   extras(p.drives)
+  if (p.minimized) { add(1); add(rowWidth(p, p.minimized)) }
   if (p.trash) { add(1); add(p.slot) }
   if (p.overflow) add(p.moreWidth)
   p.width = width
@@ -102,7 +104,7 @@ function measure(input, p) {
 function plan(input, prev) {
   var room = Math.max(0, input.available)
   var p = { rows: {}, button: input.button, folders: input.folders, drives: input.drives,
-            trash: input.trash, overflow: false, level: 0 }
+            minimized: input.minimized || 0, trash: input.trash, overflow: false, level: 0 }
   var groups = input.sections.concat([input.shelf, input.tailnet])
   groups.forEach(function(g) {
     p.rows[g.key] = { count: g.count, folded: g.folded, visible: true }
@@ -159,7 +161,7 @@ function overflow(input, p, room, prev, margin) {
   p.source = input
   p.level = 4
   p.button = p.trash = false
-  p.folders = p.drives = 0
+  p.folders = p.drives = p.minimized = 0
   p.gap = Math.min(p.gap, Math.floor(room / 4))
   p.moreWidth = Math.min(p.slot, room - p.gap * 2)
   Object.keys(p.rows).forEach(function(k) {
@@ -210,6 +212,7 @@ function overflow(input, p, room, prev, margin) {
   primary.forEach(function(g) { keep(g, false) })
   if (input.button) tryFlag(p, "button", prev && prev.button)
   if (input.trash) tryFlag(p, "trash", prev && prev.trash)
+  fill(p, "minimized", input.minimized || 0, prev && prev.minimized)
   groups.forEach(function(g) { if (priority(g) < 3) keep(g, false) })
   fill(p, "folders", input.folders, prev && prev.folders)
   fill(p, "drives", input.drives, prev && prev.drives)
@@ -233,6 +236,7 @@ function hidden(input, p) {
   rest("folder", "", p.folders, input.folders)
   rest("device", "tailnet", p.rows.tailnet.count, input.tailnet.count)
   rest("drive", "", p.drives, input.drives)
+  rest("minimized", "minimized", p.minimized, input.minimized || 0)
   if (input.trash && !p.trash) out.push({ kind: "trash" })
   return out
 }

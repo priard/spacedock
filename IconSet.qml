@@ -53,7 +53,7 @@ QtObject {
   // { name: true } of what the desktop's set draws.
   property var desktopDrawn: Object.create(null)
   property Process drawnProc: Process {
-    command: ["bash", lib.script, "drawn"]
+    command: Model.boundedCommand(["bash", lib.script, "drawn"], 1048576, 4)
     stdout: StdioCollector {
       id: drawnOut
       onStreamFinished: {
@@ -92,7 +92,7 @@ QtObject {
   property Process drawProc: Process {
     // With no set of its own the dock reads desktop drawn names and renders
     // its own glyphs in one pass.
-    command: ["timeout", "20", "bash", lib.script, lib.drawing || "follow"]
+    command: Model.boundedCommand(["bash", lib.script, lib.drawing || "follow"], 4194304, 20)
     onStarted: lib.drawn = Object.create(null)
     stdout: StdioCollector {
       id: drawOut
@@ -124,7 +124,7 @@ QtObject {
   }
 
   property Process listProc: Process {
-    command: ["bash", lib.script, "list"]
+    command: Model.boundedCommand(["bash", lib.script, "list"], 1048576, 4)
     stdout: StdioCollector {
       id: listOut
       onStreamFinished: lib.sets = String(listOut.text || "").split("\n").filter(function(s) { return s.length > 0 })
@@ -146,7 +146,9 @@ QtObject {
     path: lib.watchRevisionFile ? Quickshell.env("HOME") + "/.local/state/omarchy/current/icons.revision" : ""
     watchChanges: lib.watchRevisionFile
     printErrors: false
-    onFileChanged: { reload(); lib.notifyRevision() }
+    blockAllReads: true
+    preload: false
+    onFileChanged: lib.notifyRevision()
   }
   property Timer refresh: Timer {
     interval: 25

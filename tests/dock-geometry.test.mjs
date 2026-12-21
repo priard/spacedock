@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-// Run the actual Rows, delegates and popup offscreen. The shell modules are
+// Run the actual DockRows, delegates and popup offscreen. The shell modules are
 // inert: no compositor, processes, file operations or desktop session.
 test("Qt Quick lays out the dock within the plan", t => {
   const dir = mkdtempSync(join(tmpdir(), "spacedock-fit-"))
@@ -29,9 +29,11 @@ test("Qt Quick lays out the dock within the plan", t => {
       id: win
       property Item contentItem: win
       property int screenHeight: 480
+      property int screenWidth: 0
       property real devicePixelRatio: 1
-      property var screen: ({ name: "test", height: screenHeight, width: width })
-      width: screen.width
+      property var screen: QtObject { property string name: "test"; property int height: win.screenHeight; property int width: win.screenWidth || win.width }
+      width: implicitWidth || screen.width
+      height: implicitHeight || screen.height
       property var mask
       property color color
       property int exclusiveZone
@@ -41,10 +43,10 @@ test("Qt Quick lays out the dock within the plan", t => {
     ExclusionMode: "QtObject { enum Mode { Normal, Ignore } }"
   })
   mock("Quickshell.Wayland", {
-    ScreencopyView: "Item { property var captureSource; property bool live; property bool hasContent; property size constraintSize; property size sourceSize }"
+    ScreencopyView: "Item { property var captureSource; property bool live; property bool hasContent; property size constraintSize; property size sourceSize; function captureFrame() {} }"
   })
   mock("Quickshell.Hyprland", {
-    Hyprland: "QtObject { property var toplevels: ({values: []}); property var monitors: toplevels; property var workspaces: toplevels; function refreshToplevels() {} }",
+    Hyprland: "QtObject { property var toplevels: ({values: []}); property var monitors: toplevels; property var workspaces: toplevels; signal rawEvent(var event); function refreshToplevels() {} function refreshMonitors() {} }",
     HyprlandFocusGrab: "Item { property bool active; property var windows; signal cleared() }"
   })
   mock("Quickshell.Io", {
@@ -63,6 +65,8 @@ test("Qt Quick lays out the dock within the plan", t => {
       property var spacing: ({ xs:3, sm:4, md:6, lg:8, popupRowHeight:28, dropdownWidth:240, rowPaddingX:12 })
     }`,
     Color: `QtObject {
+      property color background: "black"
+      property color foreground: "white"
       property color accent: "blue"
       property color warning: "yellow"
       property color urgent: "red"
@@ -74,11 +78,12 @@ test("Qt Quick lays out the dock within the plan", t => {
     Util: "QtObject { function alpha(c, a) { return c } }"
   })
 
-  for (const name of ["DockWindow", "Section", "IconStack", "KeyedModel", "WorkspaceDrag", "DropGap",
-    "TailnetGroup", "AppIcon", "TrashIcon", "FolderIcon", "SmoothIcon", "Bounce", "AgentBadge", "FileThumb",
-    "RoundedMask", "DockOverlay", "ContextMenu", "OverflowMenu", "FolderPopup", "QuickLook", "LatestProcess", "FolderListing", "Poof", "Preview"]) {
+  for (const name of ["DockWindow", "DockRow", "Section", "IconStack", "KeyedModel", "WorkspaceDrag", "DropGap",
+    "TailnetGroup", "MinimizedGroup", "AppIcon", "TrashIcon", "FolderIcon", "SmoothIcon", "Bounce", "AgentBadge", "FileThumb",
+    "RoundedMask", "DockOverlay", "ContextMenu", "OverflowMenu", "FolderPopup", "QuickLook", "OnboardingPopup", "LatestProcess", "FolderListing", "Poof", "Preview"]) {
     // Layer-shell anchors and attached properties do not exist on an Item.
-    let source = read(name + ".qml").replace(/^  (WlrLayershell\.|anchors \{ bottom: true;).*/gm, "")
+    let source = read(name + ".qml").replace(/^  WlrLayershell\..*/gm, "")
+      .replace(/^  anchors \{\n    top: [^}]*\n  \}/m, "")
       // Qt's internal Drag carries its source, without platform MIME data.
       .replace(/\b(drag|event)\.urls\b/g, "$1.source.urls")
     if (name === "DockWindow") {

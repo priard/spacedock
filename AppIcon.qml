@@ -129,10 +129,12 @@ Item {
     opacity: icon.dockWindow.dragKey === icon.key && icon.dockWindow.dragFromWs === icon.ws ? 0.25
       : icon.dropOver && !icon.dropOk ? 0.3 : 1
     scale: icon.dropOk ? 1.2 : icon.hovered && icon.hoverStyle === "scale" ? 1.15 : 1
-    transformOrigin: Item.Bottom
-    anchors.verticalCenterOffset: -(icon.hovered && icon.hoverStyle === "lift" ? Math.round(icon.size * 0.18) : 0)
-      - Math.round(icon.size * 0.35 * icon.hop)
-    Behavior on anchors.verticalCenterOffset { enabled: icon.hop === 0; NumberAnimation { duration: icon.dockWindow.dock.duration(140); easing.type: Easing.OutCubic } }
+    transformOrigin: icon.dockWindow.popOrigin
+    property real lift: (icon.hovered && icon.hoverStyle === "lift" ? Math.round(icon.size * 0.18) : 0)
+      + Math.round(icon.size * 0.35 * icon.hop)
+    anchors.horizontalCenterOffset: lift * icon.dockWindow.inwardX
+    anchors.verticalCenterOffset: lift * icon.dockWindow.inwardY
+    Behavior on lift { enabled: icon.hop === 0; NumberAnimation { duration: icon.dockWindow.dock.duration(140); easing.type: Easing.OutCubic } }
 
     Behavior on scale { NumberAnimation { duration: icon.dockWindow.dock.duration(120); easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: icon.dockWindow.dock.duration(160) } }
@@ -178,21 +180,25 @@ Item {
     y: image.y - height * 0.3
   }
 
-  Row {
-    anchors.horizontalCenter: parent.horizontalCenter
-    anchors.bottom: parent.bottom
-    anchors.bottomMargin: icon.dockWindow.indicatorMargin
+  DockRow {
+    id: marks
+    vertical: icon.dockWindow.vertical
+    readonly property real cross: icon.dockWindow.leading ? icon.dockWindow.indicatorMargin
+      : icon.dockWindow.slotSize - icon.dockWindow.indicatorMargin - icon.dockWindow.spacing.dot
+    x: vertical ? cross : (parent.width - width) / 2
+    y: vertical ? (parent.height - height) / 2 : cross
     spacing: 3
     Repeater {
       model: Math.min(3, icon.dotWindows.length)
       delegate: Rectangle {
         required property int index
         readonly property bool bar: icon.focused && index === 0
-        width: bar ? 10 : height
-        height: icon.dockWindow.spacing.dot
-        radius: icon.dockWindow.dock.radius > 0 ? height / 2 : 0
+        property real length: bar ? 10 : icon.dockWindow.spacing.dot
+        width: marks.vertical ? icon.dockWindow.spacing.dot : length
+        height: marks.vertical ? length : icon.dockWindow.spacing.dot
+        radius: icon.dockWindow.dock.radius > 0 ? icon.dockWindow.spacing.dot / 2 : 0
         color: bar ? icon.ink.accent : icon.ink.text
-        Behavior on width { NumberAnimation { duration: icon.dockWindow.dock.duration(160); easing.type: Easing.OutCubic } }
+        Behavior on length { NumberAnimation { duration: icon.dockWindow.dock.duration(160); easing.type: Easing.OutCubic } }
       }
     }
   }

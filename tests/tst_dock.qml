@@ -29,6 +29,16 @@ Item {
     property var pins: initialPins
     property int activeWs: 1
     property var windows: [{ key: "w", ws: 1 }]
+    property var minimizedWindows: []
+    property bool displayAwake: true
+    property bool sessionLocked: false
+    property bool settingsOpen: false
+    property bool onboardingVisible: false
+    property string onboardingScreen: ""
+    readonly property bool onboardingHidden: config.onboardingAutoHid
+    property bool omarchyDockActive: false
+    function dismissOnboarding() { onboardingVisible = false; lastAction += "dismiss;" }
+    function setOmarchyDockMode(mode) { onboardingVisible = false; lastAction += "omarchyDock:" + mode + ";" }
     property var sections: Model.buildSections(pins, windows, activeWs, 5)
     // One screen, whose sections the fixtures set directly.
     property var monitorBlocks: ({})
@@ -97,6 +107,9 @@ Item {
     function nameFor(key) { return key }
     function t(key, ws, title) { return key === "menu.shelfWindow" ? "[" + ws + "] " + title : key }
     function focusWindow(win) { lastAction = win ? win.ws + "/" + win.address : "missing" }
+    function minimizeWindow(win) { lastAction = win ? "min:" + win.ws + "/" + win.address : "missing" }
+    function restoreMinimized(win, ws) { lastAction = win ? "restore:" + ws + "/" + win.address : "missing" }
+    function closeMinimized(win) { lastAction = win ? "closeMin:" + win.address : "missing" }
     function activateInSection(item, ws) { lastItem = item; lastAction = ws + "/" + item.key }
     function activateOnShelf(item) { lastItem = item; lastAction = "shelf/" + item.key }
     function pinnedAt() { return "" }
@@ -195,8 +208,8 @@ Item {
       for (const density of ["relaxed", "compact", "dense"]) {
         fake.config = fake.normalize(Object.assign({}, glass, {density}))
         checkGeometry()
-        compare(w.dockTopFromBottom, body.height + 5)
-        compare(w.exclusiveZone, w.dockTopFromBottom)
+        compare(w.visibleExtent, body.height + 5)
+        compare(w.exclusiveZone, w.visibleExtent)
         compare(shadow.width, body.width)
         compare(shadow.item.radius, body.radius)
         verify(body.radius > 0 && body.antialiasing)
@@ -223,7 +236,7 @@ Item {
       fake.fill = Qt.rgba(0.98, 0.99, 1, fake.config.opacity / 100)
       // At fractional display scales, every visible divider paints the exact same physical width on integer pixels.
       w.devicePixelRatio = 1.5
-      const row = child(body, item => item instanceof Row)
+      const row = child(body, item => item instanceof DockRow)
       verify(!!row)
       let dividers = 0
       for (const item of row.children) {
@@ -442,7 +455,7 @@ Item {
       file.Drag.cancel()
       verify(!w.dropHover && !w.dropSlot)
       if (!data.immediate) {
-        waitUntil(function() { return w.heldHeight === 0 }, 500)
+        waitUntil(function() { return w.heldSlotSize === 0 }, 500)
         file.urls = ["file:///different.txt"]
       }
       var next = data.folder ? child(w, i => i instanceof FolderIcon && i.path === "/other") : device(group, 2)
@@ -584,26 +597,42 @@ Item {
       waitUntil(function() { return !w.shown && !w.revealed }, 1000)
     }
 
-    // Sliding along the bottom edge under a revealed dock must not let it
-    // hide and come straight back.
-    function test_edgeHoldsRevealedDock() {
-      fake.config = fake.normalize(Object.assign({}, fake.defaults, {autohide: "always"}))
-      mouseMove(w.contentItem, 5, 5)
-      waitUntil(function() { return !w.shown })
-      mouseMove(w.contentItem, 20, w.height - 1)
-      waitUntil(function() { return w.revealed && w.shown })
-      for (var x = 40; x <= 400; x += 40) {
-        mouseMove(w.contentItem, x, w.height - 1)
-        wait(40)
-        verify(w.shown && w.revealed)
+    // After revealing, crossing the margin or sliding along the same edge
+    // must keep the dock up. Move away and it should hide again.
+    function test_edgeHoldsRevealedDock_data() { return test_dockEdge_data() }
+    function test_edgeHoldsRevealedDock(data) {
+      w.screenWidth = 1000
+      w.screenHeight = 560
+      w.width = Qt.binding(() => w.vertical ? w.implicitWidth : w.screenWidth)
+      function move(along, depth) {
+        const p = w.pointAt(along, w.leading ? depth : w.panelDepth - depth)
+        mouseMove(w.contentItem, p.x, p.y)
       }
-      wait(200)
-      verify(w.shown)
-      mouseMove(w.contentItem, Math.round(w.width / 2), w.height - w.bottomGap + 1)
-      wait(200)
-      verify(w.shown)
-      mouseMove(w.contentItem, 5, 5)
-      waitUntil(function() { return !w.shown && !w.revealed }, 1000)
+      try {
+        fake.config = fake.normalize(Object.assign({}, fake.defaults, {position:data.edge, autohide:"always"}))
+        move(20, w.panelDepth - 5)
+        waitUntil(() => !w.shown, 1000)
+        compare(w.exclusiveZone, 0)
+        move(20, 1)
+        waitUntil(() => w.revealed && w.shown, 1000)
+        for (var i = 40; i <= 400; i += 40) {
+          move(i, 1)
+          wait(20)
+          verify(w.shown && w.revealed)
+        }
+        wait(150)
+        verify(w.shown)
+        move(Math.round(w.panelLength / 2), w.edgeGap - 1)
+        wait(150)
+        verify(w.shown)
+        move(20, w.panelDepth - 5)
+        waitUntil(() => !w.shown && !w.revealed, 1000)
+      } finally {
+        fake.config = fake.normalize(fake.defaults)
+        w.width = 1800
+        w.screenWidth = 0
+        w.screenHeight = 480
+      }
     }
 
     function test_scratchpad() {
@@ -1300,17 +1329,17 @@ Item {
     }
 
     function test_appearance(data) {
-      var relaxed = w.fit.width, height = w.dockHeight
+      var relaxed = w.fit.width, height = w.dockThickness
       var flags = Object.assign({}, fake.defaults, { background:"none", density:data.density })
       fake.config = fake.normalize(flags)
       checkGeometry()
-      verify(w.fit.width < relaxed && w.dockHeight < height)
+      verify(w.fit.width < relaxed && w.dockThickness < height)
       compare(w.iconGap, 0)
       compare(w.iconSize, 36)
       compare(w.slotSize, data.pitch)
       compare(w.fit.gap, data.gap)
       compare(body.height, data.pitch + 2 * data.gap)
-      compare(w.exclusiveZone, body.height + w.bottomGap)
+      compare(w.exclusiveZone, body.height + w.edgeGap)
       var app = child(w, i => i instanceof AppIcon && i.key === "w")
       var art = child(app, i => i instanceof SmoothIcon)
       var mark = child(app, i => i.bar !== undefined)
@@ -1354,7 +1383,7 @@ Item {
     function test_fit() {
       // The previous gesture may still have a delayed fold pending.
       // Let it finish before opening a section without a hover event.
-      waitUntil(function() { return w.heldHeight === 0 }, 1500)
+      waitUntil(function() { return w.heldSlotSize === 0 }, 1500)
       for (var width of [1800, 1100, 940, 720, 580, 400, 240, 160, 90, 32, 800]) {
         w.width = width
         checkGeometry()
@@ -1373,7 +1402,7 @@ Item {
       var popup = findChild(w, "spacedockOverflow")
       verify(!!popup)
       verify(popup.width > 100 && popup.x >= 0 && popup.x + popup.width <= w.width)
-      verify(popup.height <= w.screen.height - w.dockHeight)
+      verify(popup.height <= w.screen.height - w.dockThickness)
       var hidden = Fit.hidden(w.fitInput, w.fit)
       compare(popup.entries.length, hidden.length)
       verify(popup.height < popup.entries.length * popup.rowHeight)
@@ -1618,25 +1647,150 @@ Item {
       compare(fake.lastAction, "")
     }
 
-    function test_smartDialog() {
+    function test_smartDialog_data() { return test_dockEdge_data() }
+    function test_smartDialog(data) {
       var monitor = {name:"test", x:0, y:0, width:1920, height:1080, scale:1, activeWorkspace:{id:1}}
       var other = Object.assign({}, monitor, {name:"other", x:1920, activeWorkspace:{id:11}})
       Hyprland.monitors = {values:[monitor, other]}
-      fake.config = fake.normalize({autohide:"smart"})
-      var parent = {wayland:{appId:"app"}, workspace:{id:1}, monitor:monitor, lastIpcObject:{at:[0,0], size:[1024,500]}}
+      w.screenWidth = monitor.width
+      w.screenHeight = monitor.height
+      w.width = Qt.binding(() => w.vertical ? w.implicitWidth : w.screenWidth)
+      fake.config = fake.normalize({autohide:"smart", position:data.edge})
+      var parent = {wayland:{appId:"app"}, workspace:{id:1}, monitor:monitor, lastIpcObject:{at:[240,200], size:[1024,500]}}
+      const at = {top:[600,10], bottom:[600,790], left:[10,300], right:[1370,300]}
       var dialog = {wayland:{appId:"app", parent:parent.wayland}, workspace:{id:1}, monitor:monitor,
-                    lastIpcObject:{at:[200,790], size:[540,280]}}
+                    lastIpcObject:{at:at[data.edge], size:[540,280]}}
       try {
         Hyprland.toplevels = {values:[parent, dialog]}
         verify(w.covered)
+        waitUntil(() => !w.shown && w.visibleExtent <= 0, 1000)
+        compare(w.exclusiveZone, 0)
         for (var change of [{workspace:{id:2}}, {monitor:other},
                             {lastIpcObject:Object.assign({}, dialog.lastIpcObject, {hidden:true})},
                             {lastIpcObject:Object.assign({}, dialog.lastIpcObject, {mapped:false})}]) {
           Hyprland.toplevels = {values:[parent, Object.assign({}, dialog, change)]}
-          verify(!w.covered)
+          verify(!w.covered && w.shown)
         }
       } finally {
         Hyprland.toplevels = {values:[]}
+        fake.config = fake.normalize(fake.defaults)
+        w.width = 1800
+        w.screenWidth = 0
+        w.screenHeight = 480
+      }
+    }
+
+    function test_dockEdge_data() {
+      return ["bottom", "top", "left", "right"].map(edge => ({tag:edge, edge:edge}))
+    }
+    function test_dockEdge(data) {
+      const side = ["left", "right"].includes(data.edge)
+      const first = ["left", "top"].includes(data.edge)
+      // Independent dimensions for the window and its output.
+      w.screenWidth = side ? 900 : 1800
+      w.screenHeight = side ? 1800 : 900
+      w.width = Qt.binding(() => w.vertical ? w.implicitWidth : w.screenWidth)
+      function inside(item, parent) {
+        verify(item.visible && item.width > 0 && item.height > 0)
+        verify(item.x >= 0 && item.x + item.width <= parent.width, "horizontal bounds " + item + " " + item.x + "+" + item.width + " of " + parent.width)
+        verify(item.y >= 0 && item.y + item.height <= parent.height, "vertical bounds")
+        if (first) verify(w.across(item) >= w.dockExtent + w.gap, "overlaps dock")
+        else verify(w.across(item) + (side ? item.width : item.height)
+          <= (side ? parent.width : parent.height) - w.dockExtent - w.gap, "overlaps dock")
+      }
+      try {
+        fake.config = fake.normalize(Object.assign({}, fake.defaults, {position:data.edge}))
+        waitUntil(() => w.lengthOf(body) === w.fit.width && w.fitInput.available === 1800)
+        compare(w.vertical, side)
+        compare(w.exclusiveZone, w.dockExtent)
+        compare(w.across(body), first ? w.edgeGap : w.panelDepth - w.dockExtent)
+        compare(w.along(body), Math.round((1800 - w.fit.width) / 2))
+        const section = w.workspaceDrag.sections.itemAt(0)
+        const next = w.workspaceDrag.sections.itemAt(1)
+        const a = child(section, i => i instanceof AppIcon && i.key === "a")
+        const b = child(section, i => i instanceof AppIcon && i.key === "b")
+        compare(w.along(centre(b)) - w.along(centre(a)), w.slotSize + w.iconGap)
+        compare(w.across(centre(a)), w.across(centre(b)))
+        compare(w.targetAt(centre(a)), "1")
+        compare(w.targetAt(centre(next)), "2")
+        const at = centre(a)
+        const away = w.pointAt(w.along(at), w.across(at) + w.inward * 2 * w.slotSize)
+        compare(w.targetAt(away), "")
+        const slot = w.pointAt(w.along(at) + 1, w.across(at))
+        w.gridMove(slot)
+        compare(w.dropIndex, 1)
+        compare(w.dropTarget, "1")
+        w.gridEnd()
+        w.workspaceDrag.start(section, at)
+        w.workspaceDrag.move(w.pointAt(w.along(at) + next.length, w.across(at)))
+        verify(w.workspaceDrag.valid)
+        compare(w.workspaceDrag.to, 1)
+        w.workspaceDrag.cancel()
+        waitUntil(() => !w.dragging)
+        w.hoverIcon(a, "Long name ".repeat(80))
+        const tip = findChild(w, "nameTip")
+        inside(tip, w)
+        w.openSettingsMenu(a)
+        const overlay = child(w, i => i instanceof DockOverlay)
+        const menu = findChild(w, "spacedockMenu")
+        inside(menu, overlay)
+        const entry = w.menuEntries.find(e => e.submenu)
+        compare(entry.submenu.find(e => e.checked).text, "settings.option." + data.edge)
+        w.closeMenu()
+        w.previewSection = next
+        const preview = child(w, i => i instanceof Preview)
+        inside(preview, overlay)
+        w.closePreview()
+        const folder = child(w, i => i instanceof FolderIcon && !i.drive)
+        w.toggleFolder(folder)
+        const entries = [{ name:"x", path:"/one/x", size:0, dir:false }]
+        child(folder, i => i instanceof FolderListing).result = { count:1, items:entries, partial:false }
+        const pop = child(w, i => i instanceof FolderPopup)
+        compare(pop.view, "fan")
+        inside(pop, overlay)
+        pop.lookEntry = entries[0]
+        const look = child(w, i => i instanceof QuickLook)
+        inside(look, overlay)
+        verify(look.x + look.width <= pop.x || pop.x + pop.width <= look.x
+          || look.y + look.height <= pop.y || pop.y + pop.height <= look.y)
+        w.closeFolder()
+        file.urls = ["file:///New/"]
+        dragTo(folder)
+        const check = findChild(w, "folderDropCheck")
+        check.exited(0, 0)
+        check.running = false
+        const zone = findChild(w, "pinFolder")
+        dragTo(zone)
+        verify(zone.selected)
+        compare(file.Drag.drop(), Qt.CopyAction)
+        compare(fake.lastAction, "pin:/New")
+        fake.minimizedWindows = [
+          { key:"editor", address:"0xa1", size:[1200, 800], title:"Draft" },
+          { key:"foot", address:"0xa2", size:[800, 1200], title:"Terminal" }
+        ]
+        waitUntil(() => w.fit.minimized === 2 && w.lengthOf(body) === w.fit.width)
+        const cards = child(w, i => i instanceof MinimizedGroup)
+        const draft = child(cards, i => i.key === "0xa1")
+        const terminal = child(cards, i => i.key === "0xa2")
+        compare(w.along(centre(terminal)) - w.along(centre(draft)), w.slotSize + w.iconGap)
+        compare(w.across(centre(terminal)), w.across(centre(draft)))
+        fake.minimizedWindows = []
+        waitUntil(() => !child(w, i => i instanceof MinimizedGroup))
+        if (side) w.screenHeight = 300
+        else w.screenWidth = 300
+        waitUntil(() => w.fit.overflow && w.lengthOf(body) === w.fit.width)
+        w.toggleOverflow()
+        inside(findChild(w, "spacedockOverflow"), overlay)
+      } finally {
+        fake.minimizedWindows = []
+        w.closePreview()
+        w.closeFolder()
+        w.closeMenu()
+        w.hoverIcon(null, "")
+        fake.config = fake.normalize(fake.defaults)
+        w.width = 1800
+        w.screenWidth = 0
+        w.screenHeight = 480
       }
     }
 
@@ -1703,6 +1857,235 @@ Item {
         fake.radius = oldDockRadius
         fake.trash.count = oldCount
         fake.iconPalette = oldPalette
+      }
+    }
+
+    function test_minimized() {
+      var here = { name: "test", x: 0, y: 0, width: 1800, height: 1080, scale: 1,
+        activeWorkspace: { id: 1 }, lastIpcObject: { solitaryBlockedBy: [], dpmsStatus: true } }
+      Hyprland.monitors = { values: [here] }
+      try {
+        // Nothing minimized: tray stays unloaded.
+        fake.minimizedWindows = []
+        wait(20)
+        verify(!child(w, i => i instanceof MinimizedGroup))
+
+        var t1 = { title: "Draft" }, t2 = { title: "Terminal" }
+        var m1 = { key: "editor", ws: 0, minimized: true, originWs: 3, address: "0xa1", size: [1200, 800], title: "Draft", toplevel: t1 }
+        var m2 = { key: "foot", ws: 0, minimized: true, originWs: 1, address: "0xa2", size: [800, 1200], title: "Terminal", toplevel: t2 }
+        fake.minimizedWindows = [m1, m2]
+        waitUntil(() => !!child(w, i => i instanceof MinimizedGroup))
+        var group = child(w, i => i instanceof MinimizedGroup)
+        verify(group.visible && group.visibleCount === 2)
+        compare(w.fit.minimized, 2)
+        waitUntil(() => Math.round(body.width) === w.fit.width)
+
+        // Context menu for m1 (originWs 3 != monitorWs 1): Restore here, Restore to workspace 3, Close.
+        w.openMinimizedMenu(group, m1)
+        waitUntil(() => w.menuOpen)
+        compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text),
+          ["menu.restoreHere", "menu.restoreToSpace", "---", "menu.close"])
+        verify(w.menuEntries[0].defaultAction === true)
+        fake.lastAction = ""
+        w.menuEntries[1].run()
+        compare(fake.lastAction, "restore:3/0xa1")
+
+        // Context menu for m2 (originWs 1 == monitorWs 1): omits redundant Restore to workspace 1.
+        w.openMinimizedMenu(group, m2)
+        compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text),
+          ["menu.restoreHere", "---", "menu.close"])
+        fake.lastAction = ""
+        w.menuEntries[0].run()
+        compare(fake.lastAction, "restore:1/0xa2")
+        w.menuEntries[2].run()
+        compare(fake.lastAction, "closeMin:0xa2")
+
+        // Disappearing while menu is open closes the menu.
+        fake.minimizedWindows = [m1]
+        verify(!w.menuOpen)
+
+        // App menu exposes Minimize (single window and multi-window submenu).
+        var w1 = { key: "a", ws: 1, address: "0x1", focused: true, toplevel: { title: "One" } }
+        var w2 = { key: "a", ws: 1, address: "0x2", focused: false, toplevel: { title: "Two" } }
+        fake.windows = [w1]
+        w.openMenu(body, fake.sections[0].items[0], 1)
+        var minSingle = w.menuEntries.find(e => e.text === "menu.minimize")
+        verify(!!minSingle && !minSingle.submenu)
+        fake.lastAction = ""
+        minSingle.run()
+        compare(fake.lastAction, "min:1/0x1")
+
+        fake.windows = [w1, w2]
+        w.openMenu(body, fake.sections[0].items[0], 1)
+        var minSub = w.menuEntries.find(e => e.text === "menu.minimize")
+        verify(!!minSub && Array.isArray(minSub.submenu))
+        compare(minSub.submenu.map(e => e.header !== undefined ? "---" : e.text),
+          ["One", "Two", "---", "menu.minimizeAll"])
+        fake.lastAction = ""
+        minSub.submenu[1].run()
+        compare(fake.lastAction, "min:1/0x2")
+
+        // Narrow screen overflows minimized windows into » where they remain actionable.
+        fake.minimizedWindows = [m1, m2]
+        w.width = 180
+        verify(w.fit.overflow)
+        var hiddenMin = Fit.hidden(w.fit.source, w.fit).filter(e => e.kind === "minimized")
+        compare(hiddenMin.length + w.fit.minimized, 2)
+        if (hiddenMin.length) {
+          w.toggleOverflow()
+          verify(w.overflowOpen)
+          var targetEntry = hiddenMin[0]
+          var targetVal = w.overflowValue(targetEntry)
+          fake.lastAction = ""
+          w.overflowAction(targetEntry, false, targetVal)
+          compare(fake.lastAction, "restore:1/" + targetVal.address)
+        }
+        w.closeMenu()
+        fake.minimizedWindows = []
+        waitUntil(() => !child(w, i => i instanceof MinimizedGroup))
+
+        // With animations on, the first minimized tile grows in smoothly and
+        // shrinks out without snapping an anchored dock before unloading.
+        w.width = 1800
+        fake.animates = true
+        fake.minimizedWindows = [m1]
+        waitUntil(() => !!child(w, i => i instanceof MinimizedGroup))
+        group = child(w, i => i instanceof MinimizedGroup)
+        verify(group.presence < 1)
+        waitUntil(() => group.presence === 1 && Math.round(body.width) === w.fit.width)
+        // Anchor on the minimized loader just like hovering over it before click.
+        w.holdAnchor(group.parent)
+        var beforeStart = body.start
+        fake.minimizedWindows = []
+        // Anchor releases smoothly via centring instead of teleporting on hide.
+        compare(w.anchorItem, null)
+        verify(Math.abs(body.start - beforeStart) <= 2)
+        // Still mounted while the exit animation runs, then unloaded once finished.
+        verify(!!child(w, i => i instanceof MinimizedGroup))
+        waitUntil(() => !child(w, i => i instanceof MinimizedGroup) && w.centring === 1)
+      } finally {
+        fake.animates = false
+        fake.minimizedWindows = []
+        fake.windows = [{ key: "w", ws: 1 }]
+        Hyprland.monitors = { values: [] }
+        w.closeMenu()
+      }
+    }
+
+    function test_onboarding() {
+      try {
+        // Variant 1: Omarchy dock auto-hidden on first run -> speech bubble with
+        // beak aimed at the launcher icon, launcher mini-icon in header, and
+        // one-click Restore Omarchy dock action.
+        fake.config = fake.normalize(Object.assign({}, fake.defaults, { onboardingAutoHid: true }))
+        fake.omarchyDockActive = false
+        fake.onboardingVisible = true
+        fake.lastAction = ""
+        waitUntil(() => !!findChild(w, "spacedockOnboarding"))
+        var card = findChild(w, "spacedockOnboarding")
+        verify(card.visible && card.width > 0 && card.height > 0)
+        var primary = findChild(card, "onboardingPrimary")
+        var secondary = findChild(card, "onboardingSecondary")
+        var body = findChild(card, "onboardingBody")
+        var beak = findChild(card, "onboardingBeak")
+        var badge = findChild(card, "onboardingLauncherIcon")
+        compare(primary.label, "onboarding.disable")
+        compare(secondary.label, "onboarding.restoreDock")
+        verify(body.text.includes("onboarding.autoHidBody") && body.text.includes("onboarding.disableHint"))
+        verify(beak.visible && badge.visible)
+        mouseClick(findChild(card, "onboardingDetails"))
+        verify(body.text.includes("onboarding.privacy") && body.text.includes("onboarding.settingsBody"))
+        mouseClick(findChild(card, "onboardingDetails"))
+        // Beak points at the launcher button's horizontal centre.
+        var btnCentreX = w.appsAnchor.mapToItem(w.contentItem, w.appsAnchor.width / 2, 0).x
+        var beakCentreX = card.x + beak.x + beak.width / 2
+        verify(Math.abs(beakCentreX - btnCentreX) <= 3)
+        // Secondary action restores Omarchy dock and dismisses.
+        secondary.clicked()
+        compare(fake.lastAction, "omarchyDock:on;")
+        waitUntil(() => !findChild(w, "spacedockOnboarding"))
+
+        // Variant 2: Omarchy dock still active -> offers to turn it off.
+        fake.config = fake.normalize(fake.defaults)
+        fake.omarchyDockActive = true
+        fake.onboardingVisible = true
+        fake.lastAction = ""
+        waitUntil(() => !!findChild(w, "spacedockOnboarding"))
+        card = findChild(w, "spacedockOnboarding")
+        verify(findChild(card, "onboardingBody").text.includes("onboarding.turnOffBody"))
+        compare(findChild(card, "onboardingPrimary").label, "onboarding.disable")
+        compare(findChild(card, "onboardingKeep").label, "onboarding.keepBoth")
+        compare(findChild(card, "onboardingSecondary").label, "onboarding.turnOff")
+        findChild(card, "onboardingPrimary").clicked()
+        compare(fake.lastAction, "omarchyDock:minimize;")
+        waitUntil(() => !findChild(w, "spacedockOnboarding"))
+
+        // Close button (✕) dismisses cleanly.
+        fake.omarchyDockActive = false
+        fake.onboardingVisible = true
+        fake.lastAction = ""
+        waitUntil(() => !!findChild(w, "spacedockOnboarding"))
+        mouseClick(findChild(findChild(w, "spacedockOnboarding"), "onboardingClose"))
+        compare(fake.lastAction, "dismiss;")
+        waitUntil(() => !findChild(w, "spacedockOnboarding"))
+
+        // Variant 3: Omarchy dock already off + hidden apps button -> omits
+        // launcher icon and mention; primary button opens Settings.
+        fake.config = fake.normalize(Object.assign({}, fake.defaults, { menuButton: "hidden" }))
+        fake.omarchyDockActive = false
+        fake.onboardingVisible = true
+        fake.settingsOpen = false
+        fake.lastAction = ""
+        waitUntil(() => !!findChild(w, "spacedockOnboarding"))
+        card = findChild(w, "spacedockOnboarding")
+        verify(!findChild(card, "onboardingLauncherIcon").visible)
+        verify(!findChild(card, "onboardingDetails").visible)
+        compare(findChild(card, "onboardingBody").text, "onboarding.settingsBodyNoButton")
+        compare(findChild(card, "onboardingPrimary").label, "onboarding.openSettings")
+        compare(findChild(card, "onboardingSecondary").label, "onboarding.gotIt")
+        verify(Math.abs(card.x - Math.round(w.bodyStart)) <= 2)
+
+        // Constrained height keeps action buttons inside the card geometry.
+        card.maxHeight = 140
+        wait(20)
+        primary = findChild(card, "onboardingPrimary")
+        secondary = findChild(card, "onboardingSecondary")
+        verify(primary.mapToItem(card, 0, primary.height).y <= card.height)
+        verify(secondary.mapToItem(card, 0, secondary.height).y <= card.height)
+        primary.clicked()
+        compare(fake.lastAction, "dismiss;")
+        verify(fake.settingsOpen)
+        waitUntil(() => !findChild(w, "spacedockOnboarding"))
+
+        // Opening Settings hides onboarding in isolation (without another screen set).
+        fake.settingsOpen = true
+        fake.onboardingScreen = ""
+        fake.onboardingVisible = true
+        wait(20)
+        verify(!findChild(w, "spacedockOnboarding"))
+
+        // Another screen owning onboarding keeps it hidden on this window.
+        fake.settingsOpen = false
+        fake.onboardingScreen = "OTHER"
+        wait(20)
+        verify(!findChild(w, "spacedockOnboarding"))
+
+        // All four dock edges keep the speech bubble and beak inside the overlay.
+        fake.onboardingScreen = ""
+        for (const edge of ["top", "bottom", "left", "right"]) {
+          fake.config = fake.normalize(Object.assign({}, fake.defaults, { position: edge, onboardingAutoHid: true }))
+          waitUntil(() => !!findChild(w, "spacedockOnboarding"))
+          card = findChild(w, "spacedockOnboarding")
+          beak = findChild(card, "onboardingBeak")
+          verify(card.x >= 0 && card.y >= 0 && card.width > 0 && card.height > 0 && beak.visible, edge)
+        }
+      } finally {
+        fake.config = fake.normalize(fake.defaults)
+        fake.onboardingVisible = false
+        fake.onboardingScreen = ""
+        fake.omarchyDockActive = false
+        fake.settingsOpen = false
+        fake.lastAction = ""
       }
     }
   }

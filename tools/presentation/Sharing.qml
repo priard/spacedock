@@ -80,6 +80,7 @@ Item {
       },true))
     }
     Text {
+      textFormat: Text.PlainText
       anchors.horizontalCenter: parent.horizontalCenter
       y: 48; text: film.name
       font { family: "Inter"; pixelSize: 17; weight: 600 }
@@ -101,9 +102,10 @@ Item {
       x: 31; y: -14; width: 31; height: 31; radius: 16
       color: heading.mint
       border.width: 2; border.color: "#0a1c30"
-      Text { anchors.centerIn: parent; text: "✓"; color: "#0a1c30"; font { pixelSize: 20; bold: true } }
+      Text { textFormat: Text.PlainText; anchors.centerIn: parent; text: "✓"; color: "#0a1c30"; font { pixelSize: 20; bold: true } }
     }
     Text {
+      textFormat: Text.PlainText
       anchors.horizontalCenter: parent.horizontalCenter
       y: 30; text: film.folder ? "Orbit.zip" : "Launch.png"
       font { family: "Inter"; pixelSize: 20; weight: 620 }

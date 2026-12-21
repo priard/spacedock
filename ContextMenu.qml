@@ -144,7 +144,7 @@ Rectangle {
     property real size: 16
     property color surface: Commons.Color.menu.background
     readonly property string kind: icon && icon.kind ? icon.kind : ""
-    readonly property bool showImage: kind === "file" && !!icon.url && img.status !== Image.Error
+    readonly property bool showImage: kind === "png" && !!icon.url && img.status !== Image.Error
     readonly property bool showEmoji: kind === "emoji" && !!icon.emoji
     readonly property bool showMonogram: !showImage && !showEmoji && !!icon && !!icon.text
     readonly property color tone: showMonogram ? Model.t3ProjectColorHex(icon.color, surface) : "transparent"
@@ -155,7 +155,7 @@ Rectangle {
       id: img
       visible: badge.showImage
       anchors.fill: parent
-      source: badge.kind === "file" && badge.icon.url ? badge.icon.url : ""
+      source: badge.kind === "png" && badge.icon.url ? badge.icon.url : ""
       sourceSize: Qt.size(Math.round(badge.size * 2), Math.round(badge.size * 2))
       fillMode: Image.PreserveAspectFit
       asynchronous: true
@@ -201,26 +201,21 @@ Rectangle {
   readonly property real rowRadius: Model.corner(Style.cornerRadius, 4)
   readonly property real groupBadgeSize: Math.round(unit * 0.32)
   readonly property real noteBadgeSize: Math.round(unit * 0.36)
-  readonly property point at: {
-    var _x = dockWindow.bodyX
-    var anchor = dockWindow.popupAnchor(dockWindow.menuAnchor)
-    return anchor ? anchor.mapToItem(dockWindow.contentItem, anchor.width / 2, 0) : Qt.point(0, 0)
-  }
+  readonly property point at: overlay.placement(menu, dockWindow.menuAnchor)
   readonly property var sectionChecks: Model.menuSectionChecks(dockWindow.menuEntries)
   visible: dockWindow.menuOpen
-  x: Math.max(dockWindow.gap, Math.min(overlay.width - width - dockWindow.gap, Math.round(at.x - width / 2)))
-  y: overlay.dockTopY - height - dockWindow.gap
+  x: at.x
+  y: at.y
   // From the widest text, never from the rows (they take the menu's width).
   readonly property real widest: {
     var w = 0
     for (var i = 0; i < menuColumn.children.length; i++) w = Math.max(w, menuColumn.children[i].textWidth || 0)
     return w
   }
-  readonly property real maxWidth: Math.min(Math.max(0, overlay.width - dockWindow.gap * 2),
+  readonly property real maxWidth: Math.min(overlay.roomWidth,
     Math.max(Math.round(Style.spacing.dropdownWidth * 1.5), Math.round(menu.unit * 9.5)) + Style.spacing.sm * 2)
   readonly property real maxMetaWidth: Math.round(maxWidth * 0.34)
-  readonly property real room: Math.min(overlay.height, overlay.screen ? overlay.screen.height : overlay.height)
-    - dockWindow.dockTopFromBottom - dockWindow.gap * 2
+  readonly property real room: overlay.roomHeight
   width: Math.min(maxWidth,
     Math.max(Style.spacing.dropdownWidth * 0.75, widest + Style.spacing.rowPaddingX * 2) + Style.spacing.sm * 2)
   height: Math.min(Math.max(0, room), menuColumn.implicitHeight + Style.spacing.sm * 2)

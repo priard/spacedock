@@ -14,11 +14,20 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const commons = "/usr/share/omarchy/shell/Commons"
 
 describe("live popups", { concurrency: 4 }, () => {
+  test("turning off Tailnet and agent badges releases their data", t => runShell(t, "privacy.qml"))
+
+  for (const scenario of ["disabled", "off", "offline", "keep", "external", "restore", "auto", "disable", "save", "cli"])
+    test("onboarding " + scenario, t => runShell(t, "onboarding.qml", "1280x720", "en", scenario))
+
   test("Quickshell opens and releases Spacedock popups on a private Wayland display",
     t => runShell(t, "shell.qml"))
 
   test("Quick Look keeps text readable above a nearly full-width folder on a portrait display",
     t => runShell(t, "shell.qml", "540x960"))
+
+  for (const mode of ["1280x720", "540x960"])
+    test(`dock follows live bar changes on ${mode} and saves its preferred edge`,
+      t => runShell(t, "position.qml", mode))
 
   test("the full dock watches a nested folder and desktop entries through the same process",
     t => runShell(t, "services.qml"))
@@ -31,7 +40,7 @@ describe("live popups", { concurrency: 4 }, () => {
       t => runShell(t, "appearance.qml", "1280x720", lang))
 })
 
-async function runShell(t, fixture, mode = "1280x720", lang = "en") {
+async function runShell(t, fixture, mode = "1280x720", lang = "en", scenario = "") {
   for (const path of ["/usr/bin/sway", "/usr/bin/quickshell", commons]) {
     if (!existsSync(path)) return t.skip("requires " + path)
   }
@@ -75,11 +84,30 @@ async function runShell(t, fixture, mode = "1280x720", lang = "en") {
     writeFileSync(join(dir, "Downloads/Sub/first"), "ok")
     writeFileSync(join(dir, "Other/last"), "ok")
     writeFileSync(join(dir, ".config/omarchy/spacedock.json"), JSON.stringify({
+      ...(fixture === "position.qml" && mode === "540x960" ? { position: "right", autohide: "off" } : {}),
+      ...(scenario === "auto" || scenario === "disabled" ? { onboardingHideDock: true } : {}),
       trash: false, drives: false, tailnet: false, agentStatus: false, agentIcons: false,
       driveFolder: { sort: "kind", extra: { custom: true } },
       folders: [{ path: "~/Downloads", display: "stack" }, { path: "~/Other" }]
     }))
   }
+  if (fixture === "privacy.qml") {
+    const status = { BackendState: "Running", Peer: { fixture: { DNSName: "local.example.", Online: true } } }
+    for (const name of ["tailscale", "curl"])
+      writeFileSync(join(env.PATH, name), "#!/bin/sh\necho '" + JSON.stringify(status) + "'\n", { mode: 0o700 })
+  }
+  if (scenario) {
+    env.WELCOME_CASE = scenario
+    if (scenario === "restore") rmSync(join(dir, ".config/omarchy/spacedock.json"))
+    for (const name of ["omarchy", "omarchy-shell"])
+      writeFileSync(join(env.PATH, name), readFileSync(new URL("dock-cli.sh", import.meta.url)), { mode: 0o700 })
+    symlinkSync("/usr/bin/true", join(env.PATH, "omarchy-notification-send"))
+    writeFileSync(join(dir, "actions"), "")
+    writeFileSync(join(dir, "enabled"), scenario === "disabled" ? "false" : "true")
+    writeFileSync(join(dir, "visibility"), scenario === "off" ? "off" : "always")
+    writeFileSync(join(dir, "background"), "glassy")
+  }
+  if (fixture === "position.qml") symlinkSync("/usr/bin/true", join(env.PATH, "omarchy"))
   if (fixture === "appearance.qml") {
     symlinkSync("/usr/bin/true", join(env.PATH, "omarchy"))
     env.TEST_LANGUAGE = lang
@@ -167,6 +195,13 @@ async function runShell(t, fixture, mode = "1280x720", lang = "en") {
     // Sway lacks Hyprland's focus-grab protocol. QML diagnostics are failures.
     assert.doesNotMatch(log, /(?:WARN|ERROR).*\.qml[: ]|(?:Type|Reference|Syntax)Error:|Binding loop|ERROR:/)
     assert.match(log, /SPACEDOCK_POPUPS_OK/)
+    if (scenario) {
+      const expected = ["disabled", "off", "offline", "keep", "external"].includes(scenario) ? []
+        : scenario === "disable" ? ["dock visibility off", "plugin disable omarchy.dock", "dock background none",
+          "dock visibility always", "dock background glassy", "plugin enable omarchy.dock"]
+        : [...(scenario === "cli" ? ["dock visibility off"] : []), "dock visibility off", "dock visibility always"]
+      assert.deepEqual(readFileSync(join(dir, "actions"), "utf8").split("\n").filter(Boolean), expected)
+    }
     if (fixture === "appearance.qml") {
       assert.deepEqual(readFileSync(join(dir, "links"), "utf8").trim().split("\n").sort(),
         ["https://github.com/priard/spacedock", "https://x.com/priard"])

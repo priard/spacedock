@@ -26,6 +26,10 @@ ShellRoot {
     property var dock: mock
     property int iconSize: 36
     property int slotSize: 42
+    property int popOrigin: Item.Bottom
+    property string position: "bottom"
+    property int inwardX: 0
+    property int inwardY: -1
     property bool dragging: false
     property var openFolderItem: null
     FolderIcon {

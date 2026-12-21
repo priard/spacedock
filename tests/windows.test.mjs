@@ -7,7 +7,7 @@ const model = { exports: {} }
 new Function("module", source("Model.js").replace(".pragma library", ""))(model)
 const M = model.exports
 
-const display = name => ({ name, width: 1920, height: 1080, lastIpcObject: { dpmsStatus: true } })
+const display = name => ({ name, width: 1920, height: 1080, lastIpcObject: { solitaryBlockedBy: [], dpmsStatus: true } })
 
 test("a capture needs the same live monitor and screen throughout the preview", () => {
   const dock = display("DP-1"), target = display("DP-2")
@@ -17,12 +17,12 @@ test("a capture needs the same live monitor and screen throughout the preview", 
   assert.ok(allowed())
   for (const m of monitors) {
     for (const report of [null, {}, { dpmsStatus: null }, { dpmsStatus: false }, { dpmsStatus: 1 },
-      { dpmsStatus: "true" }, { disabled: true, dpmsStatus: true }]) {
+      { dpmsStatus: "true" }, { disabled: true, solitaryBlockedBy: [], dpmsStatus: true }]) {
       m.lastIpcObject = report
       assert.equal(allowed(), false)
       assert.ok(M.outputPresent(m, screens, monitors), "the popup can still show icons")
     }
-    m.lastIpcObject = { dpmsStatus: true }
+    m.lastIpcObject = { solitaryBlockedBy: [], dpmsStatus: true }
     assert.ok(allowed())
     assert.equal(M.outputAwake(m, screens, [display(m.name)]), false)
     assert.equal(M.outputAwake(m, screens.filter(s => s.name !== m.name), monitors), false)
@@ -35,7 +35,7 @@ test("a capture needs the same live monitor and screen throughout the preview", 
 
 test("the preview reply must explicitly confirm both current outputs together", () => {
   const dock = { name: "DP-1", id: 0 }, target = { name: "DP-2", id: 3 }
-  const a = { ...dock, dpmsStatus: true }, b = { ...target, dpmsStatus: true }
+  const a = { ...dock, solitaryBlockedBy: [], dpmsStatus: true }, b = { ...target, solitaryBlockedBy: [], dpmsStatus: true }
   const check = rows => M.previewOutputsAwake(JSON.stringify(rows), dock, target)
   assert.ok(check([b, a]))
   assert.ok(M.previewOutputsAwake(JSON.stringify([a]), dock, dock))
@@ -46,6 +46,10 @@ test("the preview reply must explicitly confirm both current outputs together", 
   for (const dpmsStatus of [null, false, 1, "true"]) {
     assert.equal(check([a, { ...b, dpmsStatus }]), false)
     assert.equal(check([{ ...a, dpmsStatus }, b]), false)
+  }
+  for (const reasons of [undefined, null, "LOCK", ["LOCK"], ["WORKSPACE"], [123]]) {
+    assert.equal(check([a, { ...b, solitaryBlockedBy: reasons }]), false)
+    assert.equal(check([a, b, { name: "extra", id: 8, solitaryBlockedBy: reasons }]), false)
   }
   assert.equal(M.previewOutputsAwake("[", dock, target), false)
 })
@@ -259,4 +263,171 @@ test("spacedock apps toggles the grid directly for every button mode", () => {
     apps({ config: { menuButton } }, { toggle() { calls++ } })
     assert.equal(calls, 1)
   }
+})
+
+test("minimized helpers parse Omarchy origin tags, sanitize tooltips, bound cards and verify handles", () => {
+  assert.equal(M.isMinimizedWorkspace("special:minimized"), true)
+  assert.equal(M.isMinimizedWorkspace("special:scratchpad"), false)
+  assert.equal(M.isMinimizedWorkspace("1"), false)
+  assert.equal(M.minimizedOrigin(["other", "omarchy-minimized-from-4"]), 4)
+  assert.equal(M.minimizedOrigin(["omarchy-minimized-from-12*"]), 12)
+  assert.equal(M.minimizedOrigin(["omarchy-minimized-from-0", "omarchy-minimized-from-99999999999"]), 0)
+  assert.equal(M.minimizedOrigin(null), 0)
+  assert.deepEqual(M.minimizedOriginTags(["other", "omarchy-minimized-from-2", "omarchy-minimized-from-2", "omarchy-minimized-from-3*", "omarchy-minimized-from-5"]),
+    ["omarchy-minimized-from-2", "omarchy-minimized-from-5"])
+
+  assert.equal(M.minimizedTooltip("Zen", "Release notes"), "Zen — Release notes")
+  assert.equal(M.minimizedTooltip("Foot", "foot"), "Foot")
+  assert.equal(M.minimizedTooltip("", "<b>Untrusted</b>\u202e\nTitle"), "<b>Untrusted</b> Title")
+  assert.ok(M.minimizedTooltip("A".repeat(80), "B".repeat(200)).length <= 48 + 3 + 96)
+
+  const wide = M.minimizedCardSize([2400, 600], 36)
+  assert.equal(wide.width, 36)
+  assert.ok(wide.height >= 12 && wide.height <= 36)
+  const tall = M.minimizedCardSize([400, 1600], 36)
+  assert.equal(tall.height, 36)
+  assert.ok(tall.width >= 12 && tall.width < 36)
+  const def = M.minimizedCardSize(null, 36)
+  assert.equal(def.width, 36)
+
+  const handle = { title: "A" }
+  const live = { address: "0x1", toplevel: handle }
+  assert.equal(M.liveMinimized({ address: "0x1", toplevel: handle }, [live]), live)
+  assert.equal(M.liveMinimized({ address: "0x1", toplevel: { title: "A" } }, [live]), null)
+
+  // Minimized windows stay process boundaries without being scanned as active agent terminals.
+  const normal = { key: "foot", ws: 1, address: "0x1", pid: 100 }
+  const hidden = { key: "foot", ws: 0, minimized: true, address: "0x2", pid: 200 }
+  const owners = M.agentOwners([normal, hidden])
+  assert.equal(owners[100], normal)
+  assert.equal(owners[200], null)
+
+  // Omarchy built-in plugin and visibility state combinations (3-way choice).
+  // `omarchy plugin list --json` always reports `active: false` for service
+  // plugins like `omarchy.dock`, so runtime load status comes from IPC probe.
+  assert.equal(M.parsePluginEnabled('[{"id":"omarchy.dock","enabled":false,"active":false}]', "omarchy.dock"), false)
+  assert.equal(M.parsePluginEnabled('[{"id":"omarchy.dock","enabled":true,"active":false}]', "omarchy.dock"), true)
+  assert.equal(M.parsePluginEnabled("invalid", "omarchy.dock"), null)
+  assert.equal(M.parsePluginEnabled("", "omarchy.dock"), null)
+  assert.deepEqual(M.omarchyDockState(true, "first-app", true),
+    { known: true, active: true, minimizeReady: false, choice: "on", needsRestart: false, needsPluginEnable: false })
+  assert.deepEqual(M.omarchyDockState(true, "always", null),
+    { known: true, active: false, minimizeReady: false, choice: "on", needsRestart: false, needsPluginEnable: false })
+  assert.deepEqual(M.omarchyDockState(true, "off", true),
+    { known: true, active: false, minimizeReady: false, choice: "off", needsRestart: false, needsPluginEnable: false })
+  assert.deepEqual(M.omarchyDockState(false, "first-app", false),
+    { known: true, active: false, minimizeReady: true, choice: "minimize", needsRestart: false, needsPluginEnable: false })
+  assert.deepEqual(M.omarchyDockState(false, "off", false),
+    { known: true, active: false, minimizeReady: false, choice: "off", needsRestart: false, needsPluginEnable: true })
+  assert.deepEqual(M.omarchyDockState(true, "always", false),
+    { known: true, active: false, minimizeReady: false, choice: "on", needsRestart: true, needsPluginEnable: false })
+  assert.deepEqual(M.omarchyDockState(null, "always", false),
+    { known: true, active: false, minimizeReady: false, choice: "on", needsRestart: false, needsPluginEnable: false })
+  assert.deepEqual(M.omarchyDockState(null, "", null),
+    { known: false, active: false, minimizeReady: false, choice: "", needsRestart: false, needsPluginEnable: false })
+
+  // Minimize-only clears the background so `dock-glassy.lua` never overwrites custom Hyprland
+  // blur, saves restore preferences in `prePatch` before running CLI steps,
+  // and clears saved background in `postPatch` only after commands succeed.
+  assert.equal(M.omarchyDockBackgroundRestore("auto"), "auto")
+  assert.equal(M.omarchyDockBackgroundRestore("glassy"), "glassy")
+  assert.equal(M.omarchyDockBackgroundRestore("none"), "")
+  assert.equal(M.omarchyDockBackgroundRestore("bogus"), "")
+
+  assert.deepEqual(M.omarchyDockPlan("minimize", {
+    visibility: "off", background: "auto", pluginEnabled: true, savedMode: "always", savedBg: ""
+  }), {
+    steps: [
+      ["omarchy", "plugin", "disable", "omarchy.dock"],
+      ["omarchy", "dock", "background", "none"],
+      ["omarchy", "dock", "visibility", "always"]
+    ],
+    prePatch: { omarchyDockBackgroundRestore: "auto" },
+    postPatch: {},
+    ensureActive: false
+  })
+  assert.deepEqual(M.omarchyDockPlan("minimize", {
+    visibility: "always", background: "auto", pluginEnabled: true, savedMode: "", savedBg: ""
+  }), {
+    steps: [
+      ["omarchy", "plugin", "disable", "omarchy.dock"],
+      ["omarchy", "dock", "background", "none"]
+    ],
+    prePatch: { omarchyDockRestore: "always", omarchyDockBackgroundRestore: "auto" },
+    postPatch: {},
+    ensureActive: false
+  })
+  assert.deepEqual(M.omarchyDockPlan("off", {
+    visibility: "always", background: "none", pluginEnabled: false, savedMode: "always", savedBg: "auto"
+  }), {
+    steps: [
+      ["omarchy", "dock", "visibility", "off"],
+      ["omarchy", "dock", "background", "auto"],
+      ["omarchy", "plugin", "enable", "omarchy.dock"]
+    ],
+    prePatch: { omarchyDockRestore: "always" },
+    postPatch: { omarchyDockBackgroundRestore: "" },
+    ensureActive: false
+  })
+  assert.deepEqual(M.omarchyDockPlan("on", {
+    visibility: "always", background: "none", pluginEnabled: false, savedMode: "always", savedBg: "auto"
+  }), {
+    steps: [["omarchy", "dock", "background", "auto"], ["omarchy", "plugin", "enable", "omarchy.dock"]],
+    prePatch: {},
+    postPatch: { omarchyDockBackgroundRestore: "" },
+    ensureActive: true
+  })
+  assert.deepEqual(M.omarchyDockPlan("on", {
+    visibility: "off", background: "glassy", pluginEnabled: true, savedMode: "always", savedBg: ""
+  }), {
+    steps: [["omarchy", "dock", "visibility", "always"]],
+    prePatch: {},
+    postPatch: {},
+    ensureActive: true
+  })
+  assert.deepEqual(M.omarchyDockPlan("off", {
+    visibility: "always", background: "none", pluginEnabled: true, savedMode: "", savedBg: "glassy"
+  }), {
+    steps: [
+      ["omarchy", "dock", "visibility", "off"],
+      ["omarchy", "dock", "background", "glassy"]
+    ],
+    prePatch: { omarchyDockRestore: "always" },
+    postPatch: { omarchyDockBackgroundRestore: "" },
+    ensureActive: false
+  })
+  assert.equal(M.normalizeConfig({}).onboardingSeen, false)
+  assert.equal(M.normalizeConfig({ onboardingSeen: true }).onboardingSeen, true)
+  assert.equal(M.normalizeConfig({}).onboardingAutoHid, false)
+  assert.equal(M.normalizeConfig({ onboardingAutoHid: true }).onboardingAutoHid, true)
+
+  // IPC exposes spacedock minimize without touching the reserved omarchy.* target.
+  assert.match(source("Spacedock.qml"), /target: "spacedock"[\s\S]*?function minimize\(\): void \{ root\.minimizeActiveWindow\(\) \}/)
+  assert.doesNotMatch(source("Spacedock.qml"), /target:\s*"omarchy\./)
+
+  // Pinned-app click matching prefers the same workspace in a section and active workspace on the shelf.
+  const mList = [
+    { key: "mail", originWs: 3, address: "0x1", toplevel: {} },
+    { key: "mail", originWs: 5, address: "0x2", toplevel: {} },
+    { key: "browser", originWs: 2, address: "0x3", toplevel: {} }
+  ]
+  assert.equal(M.minimizedMatch(mList, "mail", 3, 1), mList[0])
+  assert.equal(M.minimizedMatch(mList, "mail", 2, 1), null)
+  assert.equal(M.minimizedMatch(mList, "mail", -1, 5), mList[1])
+  assert.equal(M.minimizedMatch(mList, "mail", -1, 1), mList[0])
+  assert.equal(M.minimizedMatch(mList, "missing", -1, 1), null)
+})
+
+
+test("title churn never schedules a global window refresh for the minimized tray", () => {
+  const src = source("Spacedock.qml")
+  const i = src.indexOf("    function onRawEvent(event)")
+  const handler = src.slice(i, src.indexOf("\n    }", i) + 6)
+  let calls = 0
+  const root = { config: { autohide: "smart" }, minimizedWindows: [{}], placeEvents: ["movewindowv2"] }
+  const receive = new Function("root", "placeRefresh", "Model", "return " + handler)(root, { restart() { calls++ } }, M)
+  for (let i = 0; i < 10; i++) receive({ name: "windowtitlev2", data: "abcd,title" + i })
+  assert.equal(calls, 0)
+  receive({ name: "movewindowv2", data: "abcd,-1,special:minimized" })
+  assert.equal(calls, 1)
 })

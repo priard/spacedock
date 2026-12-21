@@ -384,6 +384,8 @@ test("parseAgentReport validates what the hook sends", () => {
   assert.equal(M.parseAgentReport("a b", "working", "5"), null)
   assert.equal(M.parseAgentReport("abc", "dance", "5"), null)
   assert.equal(M.parseAgentReport("abc", "done", ""), null)
+  assert.equal(M.parseAgentReport("abc", "done", "Infinity"), null)
+  assert.equal(M.parseAgentReport("abc", "done", "42,".repeat(256)), null)
 })
 
 test("late hook checks remove only their own unchanged reports, including special keys", () => {
@@ -536,7 +538,8 @@ test("t3 project monograms, colors and icon normalization match T3 Code", () => 
   assert.equal(M.t3ProjectColorHex("cyan", "#f8f5ec"), "#0891b2")
   assert.deepEqual(M.t3ProjectIcon("Spacedock Light", { kind: "emoji", emoji: "🪐" }), { kind: "emoji", emoji: "🪐" })
   assert.deepEqual(M.t3ProjectIcon("Web", { kind: "file", path: "/tmp/a b/favicon.png" }),
-    { kind: "file", url: "file:///tmp/a%20b/favicon.png", text: "WB", color: M.t3ProjectColorName("Web") })
+    { kind: "monogram", text: "WB", color: M.t3ProjectColorName("Web") })
+  assert.equal(M.t3ProjectIcon("Web", { kind: "png", data: "iVBORw0KGgoAAA==" }).url, "data:image/png;base64,iVBORw0KGgoAAA==")
   assert.deepEqual(M.t3ProjectIcon("Web", { kind: "file", path: "relative/favicon.png" }),
     { kind: "monogram", text: "WB", color: M.t3ProjectColorName("Web") })
   assert.deepEqual(M.t3ProjectIcon("Web", { kind: "monogram", color: "emerald" }),
@@ -613,12 +616,36 @@ test("normalizeConfig clamps appearance, motion, corners and tailnet fold choice
   }
 })
 
-test("coversBottom sees only windows that reach the strip", () => {
+test("dock position follows the preference whenever the bar leaves it free", () => {
+  for (const bad of [undefined, null, 2, "Left", "side", ["left"]])
+    assert.equal(M.normalizeConfig({ position: bad }).position, "bottom")
+  const opposite = { top: "bottom", bottom: "top", left: "right", right: "left" }
+  const edges = Object.keys(opposite)
+  assert.deepEqual(M.availablePositions(""), edges)
+  for (const edge of edges) {
+    assert.equal(M.normalizeConfig({ position: edge }).position, edge)
+    assert.deepEqual(M.availablePositions(edge), edges.filter(e => e !== edge))
+    for (const bar of ["", ...edges])
+      assert.equal(M.dockPosition(edge, bar), edge === bar ? opposite[edge] : edge)
+  }
+})
+
+test("smart hiding checks only the chosen strip on a rotated and scaled output", () => {
+  const area = M.monitorArea({ x: -720, y: 120, width: 1920, height: 1080, scale: 1.5, transform: 1 })
+  const at = { left: [-720, 600], right: [-20, 600], top: [-400, 120], bottom: [-400, 1380] }
+  for (const [edge, point] of Object.entries(at)) {
+    for (const other of Object.keys(at))
+      assert.equal(M.coversEdge([{ at: point, size: [20, 20] }], area, other, 64), edge === other)
+    assert.ok(!M.coversEdge([{ at: [-656, 184], size: [592, 1152] }], area, edge, 64))
+  }
+})
+
+test("coversEdge sees only windows that reach the strip", () => {
   const area = { x: 100, y: 0, width: 1000, height: 800 }
-  assert.equal(M.coversBottom([{ at: [100, 0], size: [500, 700] }], area, 80), false)
-  assert.equal(M.coversBottom([{ at: [100, 0], size: [500, 760] }], area, 80), true)
-  assert.equal(M.coversBottom([{ at: [1200, 0], size: [500, 800] }], area, 80), false)
-  assert.equal(M.coversBottom([{ at: null, size: null }], area, 80), false)
+  assert.equal(M.coversEdge([{ at: [100, 0], size: [500, 700] }], area, "bottom", 80), false)
+  assert.equal(M.coversEdge([{ at: [100, 0], size: [500, 760] }], area, "bottom", 80), true)
+  assert.equal(M.coversEdge([{ at: [1200, 0], size: [500, 800] }], area, "bottom", 80), false)
+  assert.equal(M.coversEdge([{ at: null, size: null }], area, "bottom", 80), false)
 })
 
 test("folder listings preserve paths, labels, views and file kinds", () => {
@@ -931,6 +958,10 @@ test("parseTailnet keeps online machines by name, and who takes Taildrop", () =>
       e: peer("shared", { TaildropTarget: 5 }),
       f: peer("localhost", { DNSName: "phone.tail.ts.net.", TaildropTarget: 0, UserID: 7 })
     }
+  }
+  for (const Peer of [{ bad: peer("bad", { TailscaleIPs: {} }) },
+    { bad: peer("x".repeat(256)) }, Object.fromEntries(Array.from({ length: 513 }, (_, i) => [i, peer("a")]))]) {
+    assert.deepEqual(M.parseTailnet(JSON.stringify({ ...status, Peer })).devices, [])
   }
   const t = M.parseTailnet(JSON.stringify(status))
   assert.equal(t.fileSharing, true)

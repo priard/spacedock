@@ -64,7 +64,7 @@ ShellRoot {
   function checkBounds(overlay, item) {
     check(item.visible && item.width > 0 && item.height > 0, "Empty popup")
     check(item.x >= panel.gap && item.x + item.width <= overlay.width - panel.gap, "Popup clipped horizontally")
-    check(item.y >= 0 && item.y + item.height <= overlay.dockTopY - panel.gap, "Popup clipped or covering dock")
+    check(item.y >= 0 && item.y + item.height <= overlay.maxY, "Popup clipped or covering dock")
   }
 
   function scrollingView(popup) {
@@ -86,7 +86,7 @@ ShellRoot {
         if (step === 0) {
           if (panel.width !== (mock.portrait ? 540 : 1280) || panel.height !== panel.implicitHeight) return
           check(entryPoint.status === Component.Ready, "Entry point unavailable")
-          check(panel.shown && panel.bodyX > 0 && panel.dockTopFromBottom === panel.dockHeight + panel.bottomGap, "Dock misplaced")
+          check(panel.shown && panel.bodyStart > 0 && panel.visibleExtent === panel.dockThickness + panel.edgeGap, "Dock misplaced")
           check(!overlay && !panel.overlayWanted, "Overlay allocated at startup")
           panel.openSettingsMenu(anchor)
         } else if (step === 1) {

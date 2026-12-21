@@ -8,6 +8,9 @@ ShellRoot {
     height: 720
     property int iconSize: 36
     property int gap: 4
+    property string position: "bottom"
+    property int inwardX: 0
+    property int inwardY: -1
     property int dockTopFromBottom: iconSize + gap * 4
     property var screen: ({ height: height })
     property var dock: frame
@@ -25,7 +28,7 @@ ShellRoot {
       id: popup
       dockWindow: frame
       folderItem: frame
-      maxHeight: Math.max(448, Math.round(frame.height * 0.62)) - frame.gap * 2
+      maxHeight: Math.min(frame.height - frame.dockTopFromBottom, Math.max(448, Math.round(frame.height * 0.62))) - frame.gap * 2
     }
     QuickLook { id: look; dock: frame; entry: popup.lookEntry }
   }

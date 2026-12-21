@@ -20,6 +20,10 @@ ShellRoot {
   QtObject {
     id: win
     property var dock: shell
+    property bool vertical: false
+    property int inwardX: 0
+    property int inwardY: -1
+    property int popOrigin: Item.Bottom
     property int slotSize: 40
     property int iconSize: 32
     property bool iconDragging: false

@@ -9,7 +9,7 @@ import "Model.js" as Model
 Item {
   id: drag
   required property var dockWindow
-  required property Row row
+  required property DockRow row
   required property Repeater sections
   readonly property var dock: dockWindow.dock
 
@@ -42,14 +42,13 @@ Item {
 
   function move(at) {
     if (!held || !source) return
-    var dx = at.x - pressAt.x
-    travel = Qt.point(dx, at.y - pressAt.y)
+    travel = Qt.point(at.x - pressAt.x, at.y - pressAt.y)
     var local = row.mapFromItem(dockWindow.contentItem, at.x, at.y)
     var pad = dockWindow.gap
     var inside = local.x >= -pad && local.x <= row.width + pad && local.y >= -pad && local.y <= row.height + pad
     var widths = []
-    for (var i = 0; i < sections.count; i++) widths.push(sections.itemAt(i).width)
-    var gap = Model.workspaceGap(widths, row.spacing, from, dx)
+    for (var i = 0; i < sections.count; i++) widths.push(sections.itemAt(i).length)
+    var gap = Model.workspaceGap(widths, row.spacing, from, dockWindow.along(travel))
     valid = inside && (gap.to === from || path(gap.to).length > 0)
     to = valid ? gap.to : from
     offset = valid ? gap.offset : 0
@@ -63,9 +62,9 @@ Item {
 
   function shift(index) {
     if (!source) return 0
-    if (index === from) return held ? travel.x : offset
-    if (index > from && index <= to) return -source.width - row.spacing
-    if (index < from && index >= to) return source.width + row.spacing
+    if (index === from) return held ? dockWindow.along(travel) : offset
+    if (index > from && index <= to) return -source.length - row.spacing
+    if (index < from && index >= to) return source.length + row.spacing
     return 0
   }
 
@@ -95,16 +94,18 @@ Item {
   }
 
   Rectangle {
-    x: drag.source ? drag.source.x + drag.offset : 0
+    property real start: drag.source ? drag.dockWindow.along(drag.source) + drag.offset : 0
+    x: drag.dockWindow.vertical ? 0 : start
+    y: drag.dockWindow.vertical ? start : 0
     width: drag.source ? drag.source.width : 0
-    height: drag.row.height
+    height: drag.source ? drag.source.height : 0
     radius: Model.innerRadius(drag.dock.radius, drag.dockWindow.gap)
     color: Util.alpha(Commons.Color.accent, 0.08)
     border.color: Util.alpha(Commons.Color.accent, 0.4)
     border.width: Style.normalBorderWidth
     opacity: drag.held && drag.valid ? 1 : 0
     visible: opacity > 0
-    Behavior on x {
+    Behavior on start {
       enabled: !drag.snap && drag.held
       NumberAnimation { duration: drag.duration; easing.type: Easing.OutCubic }
     }

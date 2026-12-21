@@ -26,12 +26,12 @@ Item {
   signal moveFinished(bool success)
   signal failed()
 
-  function change(patch, callback) {
+  function change(patch, callback, reject) {
     // failed() would discard pin moves whose save is still unconfirmed.
     if (!revision && confirming) return false
     if (!revision || moving.length) { failed(); return false }
     pending = Object.assign({}, pending, patch)
-    if (callback) pendingCallbacks.push(callback)
+    if (callback || reject) pendingCallbacks.push({ success: callback, failure: reject })
     value = Object.assign({}, value, patch)
     flush.restart()
     return true
@@ -132,7 +132,7 @@ Item {
       revision = result.revision
       value = saved = result.value
       moveFinished(result.moved)
-      if (result.moved) store.deliver(callbacks)
+      store.deliver(callbacks, !result.moved)
       Qt.callLater(store.pump)
       return
     }
@@ -147,12 +147,14 @@ Item {
       var notify = !reading || !!revision || wasMoving
       moving = []
       pending = {}
+      callbacks = callbacks.concat(pendingCallbacks)
       pendingCallbacks = []
       // A receipt mismatch still gives us the current file for rollback.
       revision = rejected && result.revision || ""
       if (revision) saved = result.value
       else if (!reading || result || (code === 75 && pendingEdit)) reloadDue = true
       value = saved
+      store.deliver(callbacks, true)
       if (wasMoving) moveFinished(false)
       else if (notify) failed()
       else console.warn("[spacedock] Cannot read spacedock.json. Settings are read-only.")
@@ -173,8 +175,10 @@ Item {
     Qt.callLater(store.pump)
   }
 
-  function deliver(callbacks) {
-    for (const done of callbacks) {
+  function deliver(callbacks, rejected) {
+    for (const callback of callbacks) {
+      const done = rejected ? callback.failure : callback.success
+      if (!done) continue
       try { done(saved) } catch (error) { console.warn("[spacedock] Save callback failed", error) }
     }
   }

@@ -3,8 +3,8 @@ import qs.Commons
 import qs.Commons as Commons
 import "Model.js" as Model
 
-// A folder's contents above its icon, as the folder asks: a fan of its
-// newest files curving up from the icon, a grid, or a list, each with a way
+// A folder's contents beside its icon, as the folder asks: a fan of its
+// newest files curving away from the icon, a grid, or a list, each with a way
 // into the file manager. A click opens a file and closes the popup; a click
 // on a folder steps into it, and the path on top leads back.
 Item {
@@ -72,12 +72,13 @@ Item {
     }
   }
 
-  // The overlay can extend above a short display. Stay inside both bounds.
+  // The overlay supplies the space left between the dock and the bar.
+  property real maxWidth: dockWindow.width - gap * 2
   property real maxHeight: 600
   readonly property real gap: dockWindow.gap || 0
   readonly property real screenH: dockWindow.screen ? dockWindow.screen.height : 1080
-  readonly property real roomWidth: Math.max(0, dockWindow.width - gap * 2)
-  readonly property real roomHeight: Math.max(0, Math.min(maxHeight, screenH - (dockWindow.dockTopFromBottom || 0) - gap * 2))
+  readonly property real roomWidth: Math.max(0, maxWidth)
+  readonly property real roomHeight: Math.max(0, maxHeight)
 
   // Where the folder icon's centre falls, from the left edge: the dock
   // window lines it up with the icon.
@@ -187,6 +188,8 @@ Item {
 
   Item {
     id: fan
+    readonly property bool down: pop.dockWindow.position === "top"
+    readonly property bool mirror: pop.dockWindow.position === "left"
     visible: pop.view === "fan"
     enabled: !pop.loading
     width: pop.fanWidth
@@ -203,17 +206,19 @@ Item {
         readonly property real t: (index + 1) / (pop.fanShown + 1)
         width: fan.width
         height: pop.fanStep
-        y: fan.height - (index + 1) * pop.fanStep * pop.grow
+        y: fan.down ? (index + 1) * pop.fanStep * pop.grow - height
+          : fan.height - (index + 1) * pop.fanStep * pop.grow
         opacity: pop.grow
 
         Row {
           id: bladeRow
-          x: pop.fanAnchorX + pop.fanIcon / 2 + pop.fanCurve * blade.t * blade.t - width
+          readonly property real end: pop.fanAnchorX + pop.fanIcon / 2 + pop.fanCurve * blade.t * blade.t
+          x: fan.mirror ? fan.width - end : end - width
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.spacing.md
-          rotation: blade.t * 6
-          transformOrigin: Item.Right
-          layoutDirection: Qt.LeftToRight
+          rotation: blade.t * (fan.down || fan.mirror ? -6 : 6)
+          transformOrigin: fan.mirror ? Item.Left : Item.Right
+          layoutDirection: fan.mirror ? Qt.RightToLeft : Qt.LeftToRight
 
           Rectangle {
             anchors.verticalCenter: parent.verticalCenter
@@ -301,7 +306,7 @@ Item {
     readonly property real rowRadius: Model.corner(Style.cornerRadius, 6)
     readonly property int rowIconSize: Math.round(rowH * 0.75)
     // Prefer at least four columns, but only when they fit on the display.
-    readonly property real maxW: Math.min(pop.roomWidth, 1600, Math.max(pop.dockWindow.width * 0.62, cell * 4 + pad * 2))
+    readonly property real maxW: Math.min(pop.roomWidth, 1600, Math.max(pop.roomWidth * 0.62, cell * 4 + pad * 2))
     // Room for the views: what is left of half the screen after the frame.
     readonly property real roomH: Math.max(0, Math.min(pop.roomHeight, pop.screenH * 0.5) - header.height - footer.height - pad * 3)
     readonly property int n: pop.loading ? Math.min(pop.total, Model.SHOWN_MAX) : pop.entries.length
@@ -317,7 +322,10 @@ Item {
     border.width: Style.normalBorderWidth
     border.color: Commons.Color.popups.border
     opacity: pop.grow
-    transform: Translate { y: (1 - pop.grow) * 20 }
+    transform: Translate {
+      x: -pop.dockWindow.inwardX * (1 - pop.grow) * 20
+      y: -pop.dockWindow.inwardY * (1 - pop.grow) * 20
+    }
 
     // The mouse's back button steps back; the cells above take only clicks.
     MouseArea {
