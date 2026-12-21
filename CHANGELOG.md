@@ -8,6 +8,48 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.15.0] - 2026-12-21
+
+Move Spacedock to any free screen edge and bring a minimized window to
+the workspace you're using. Choose how Spacedock works with Omarchy's
+dock in the welcome dialog or later in **Settings → Behavior**.
+
+### Added
+
+- Choose the top, bottom, left or right edge in **Settings → Behavior**
+  or the dock's right-click menu. The dock avoids the visible Omarchy bar
+  and returns to the chosen edge when it becomes available. Auto-hide,
+  tooltips, previews, folder menus and drag targets follow the dock.
+- Minimized windows appear beside Trash or in **»** on narrow screens.
+  Click a thumbnail to restore the window here. Right-click to send it
+  back to its original workspace or close it. Clicking a pinned app can
+  restore its minimized window instead of launching a duplicate.
+- Minimize one window or all of an app's windows from its context menu.
+  Run `omarchy-shell spacedock minimize` to minimize the focused window.
+- Each thumbnail uses a single frame, captured only after checking that the
+  session is unlocked and both displays are awake. Choose app icons instead
+  under **Settings → Workspaces → Minimized window thumbnails**.
+- **Settings → Behavior → Omarchy dock** offers **Off**, **Minimize only**
+  and **On**. The welcome bubble asks before changing Omarchy, explains the
+  shortcuts for each choice and offers to undo a confirmed hide. Set
+  `onboardingHideDock` to `true` to opt in to one automatic hide at setup.
+  If the dock is disabled or off, only the settings tip appears.
+
+### Fixed
+
+- Keep the dock's tint consistent across workspaces when auto-hide is off.
+  Nearby dark windows no longer shade the dock or expose bright specks
+  around its rounded corners with Hyprland's optimized blur.
+- Restore the saved dock background and visibility, verify IPC responses
+  and allow retries after failed writes without restarting the shell.
+- Expire captures when lock or display status is missing or stale. Avoid
+  global refreshes on title changes and index minimized tiles by address.
+- Keep thumbnail and wallpaper caches private, publish colour samples
+  atomically and bound reads from the compositor, files and local services.
+- Release agent and Tailnet data when disabled. Limit hook reports and use
+  validated inline PNGs or monograms for project files.
+- Guard deferred section cleanup after outputs disappear.
+
 ## [0.14.0] - 2026-12-20
 
 Organise T3 Code threads by project with direct deep links, refine context
