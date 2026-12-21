@@ -10,6 +10,8 @@ All notable changes to Spacedock. The format follows
 
 ## [0.15.0] - 2026-12-21
 
+<!-- cover: Choose any screen edge | Minimize to the dock | Restore on any workspace -->
+
 Move Spacedock to any free screen edge and bring a minimized window to
 the workspace you're using. Choose how Spacedock works with Omarchy's
 dock in the welcome dialog or later in **Settings → Behavior**.
@@ -51,6 +53,8 @@ dock in the welcome dialog or later in **Settings → Behavior**.
 - Guard deferred section cleanup after outputs disappear.
 
 ## [0.14.0] - 2026-12-20
+
+<!-- cover: T3 Code threads by project | Cleaner context menus | Faster folder browsing -->
 
 Organise T3 Code threads by project with direct deep links, refine context
 menus, borders, dividers and the Trash badge, and reduce startup, folder
@@ -110,6 +114,8 @@ listing and agent scan overhead. Existing settings carry over.
 
 ## [0.13.2] - 2026-12-17
 
+<!-- cover: Raise floating windows | First community PR -->
+
 ### Fixed
 
 - Clicking an app in the dock or selecting a window preview now brings
@@ -118,6 +124,8 @@ listing and agent scan overhead. Existing settings carry over.
   focus issue and fixing it in [#1](https://github.com/priard/spacedock/pull/1).
 
 ## [0.13.1] - 2026-12-17
+
+<!-- cover: Softer shadows | Smoother corners | Consistent edge spacing -->
 
 ### Changed
 
@@ -174,6 +182,8 @@ you have saved carry over.
   reloads its config.
 
 ## [0.11.0] - 2026-12-16
+
+<!-- cover: Drag to pin folders | Compact spacing | Faster folder listings -->
 
 Pin folders from Files and choose how much space the dock takes up.
 This release also improves contrast on busy wallpapers and reduces the

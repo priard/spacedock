@@ -24,6 +24,37 @@ to change it. Rendering again replaces the file with the same name.
 Each GIF loops at 960 × 540 and 20 fps. A scene with an `alt` field also
 writes an English `.alt.txt` file for the image description on X.
 
+## GitHub release covers
+
+Before tagging, put one line under the version heading in
+[CHANGELOG.md](../../CHANGELOG.md). Write one to three short English highlights
+separated by `|`. Each can use up to 28 characters and must fit on one line.
+
+```md
+## [0.15.0] - 2026-12-21
+
+<!-- cover: Choose any screen edge | Minimize to the dock | Restore on any workspace -->
+```
+
+Preview the 1440 × 560 PNG in `~/Pictures/Spacedock/Releases` with
+`uv run tools/presentation/release_cover.py v0.15.0`. Use `--out DIRECTORY`
+to change the destination. This renderer needs Inter, fontconfig and
+Pillow (installed by uv). It runs without a desktop session.
+
+After creating the GitHub release, run the same command locally with
+`--publish` and an authenticated `gh`. For example, to update v0.15.0, run
+
+```sh
+uv run tools/presentation/release_cover.py v0.15.0 --publish
+```
+
+The tag determines the version, colours and planet angle. The script
+attaches the PNG and places it above the notes with the highlights as
+alt text. It replaces the old leading Spacedock screenshot or a previous
+generated cover. Other images and text stay in place. Rerunning the command
+reuses an identical PNG. See the [release checklist](../../docs/development.md#releasing-spacedock)
+for the tests and publication checks.
+
 ## Make a new cover or comparison
 
 Copy a preset, edit the copy, then pass the JSON path to the renderer.
