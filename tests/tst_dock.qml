@@ -1322,7 +1322,10 @@ Item {
           { id: "t6", text: "Solo thread", state: "", project: "omazen", projectId: "p3", address: "0xt" }
         ]
       }
+      const height = w.screenHeight
       try {
+        // Tall enough for the whole menu, so folding a project shortens it.
+        w.screenHeight = 800
         const item = { key: "t3code", windows: [app] }
         w.openMenu(body, item, 1)
         var menu = findChild(w, "spacedockMenu")
@@ -1373,6 +1376,7 @@ Item {
       } finally {
         fake.agentData = Model.EMPTY_AGENT
         w.closeMenu()
+        w.screenHeight = height
       }
     }
 
@@ -2205,20 +2209,21 @@ Item {
         w.openMinimizedMenu(group, m1)
         waitUntil(() => w.menuOpen)
         compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text),
-          ["menu.restoreHere", "menu.restoreToSpace", "---", "menu.close"])
-        verify(w.menuEntries[0].defaultAction === true)
+          ["---", "menu.restoreHere", "menu.restoreToSpace", "---", "menu.close"])
+        compare(w.menuEntries[0].header, "Draft")
+        verify(w.menuEntries[1].defaultAction === true)
         fake.lastAction = ""
-        w.menuEntries[1].run()
+        w.menuEntries[2].run()
         compare(fake.lastAction, "restore:3/0xa1")
 
         // Context menu for m2 (originWs 1 == monitorWs 1): omits redundant Restore to workspace 1.
         w.openMinimizedMenu(group, m2)
         compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text),
-          ["menu.restoreHere", "---", "menu.close"])
+          ["---", "menu.restoreHere", "---", "menu.close"])
         fake.lastAction = ""
-        w.menuEntries[0].run()
+        w.menuEntries[1].run()
         compare(fake.lastAction, "restore:1/0xa2")
-        w.menuEntries[2].run()
+        w.menuEntries[3].run()
         compare(fake.lastAction, "closeMin:0xa2")
 
         // Disappearing while menu is open closes the menu.

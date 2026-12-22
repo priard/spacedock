@@ -8,6 +8,11 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Changed
+
+- App menus show the window title even when there is only one window. Restore
+  menus show it too.
+
 ## [0.16.2] - 2026-12-22
 
 ### Changed

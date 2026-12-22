@@ -568,7 +568,6 @@ function windowIndicators(windows, minimized) {
 // even if another window takes its address while the menu is open.
 function windowChoices(windows, ws) {
   var local = ws === -1 ? windows : windows.filter(function(w) { return w.ws === ws })
-  if (local.length < 2) return []
   return local.map(function(w) {
     return {
       toplevel: w.toplevel,

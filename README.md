@@ -203,8 +203,8 @@ Read about the [workspace model](docs/concept.md) and
 - **Drag** an app onto a section to pin it there. Its windows follow from
   the original workspace once the pin is saved. Drag it onto the shelf to
   pin it there or off the dock to unpin it. Right-click to pin, unpin,
-  minimize or close windows. When an app has several windows, its menu lets
-  you choose one to focus or minimize. A section lists only its own windows.
+  minimize or close windows. The menu lists the app's windows by title, so
+  you can choose one to focus or minimize. A section lists only its own windows.
   The shelf lists windows across workspaces with their numbers.
 - **Minimized windows.** Windows parked on Omarchy's `special:minimized`
   workspace appear as 16:10 cards beside Trash. Each snapshot is centred

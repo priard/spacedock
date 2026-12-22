@@ -1079,6 +1079,7 @@ PanelWindow {
     var rows = d.agentSummary(item.windows).rows
     if (rows.length) {
       var isHerdr = rows[0].pane !== undefined
+      const start = out.length
       out.push({ header: d.t(isHerdr ? "menu.agents" : "menu.threads") })
       if (isHerdr) {
         rows.forEach(function(r) {
@@ -1104,6 +1105,8 @@ PanelWindow {
           }
         })
       }
+      // The only window is one click away already: Enter opens a thread.
+      if (choices.length === 1) out.slice(start).find(function(e) { return e.run }).defaultAction = true
       out.push({ header: "" })
     }
     var minimized = item.pinned && Model.minimizedMatch(window.minimizedList, item.key, ws, window.monitorWs)
@@ -1157,11 +1160,12 @@ PanelWindow {
     var d = window.dock
     var hereWs = window.monitorWs
     var originWs = win.originWs
-    var out = [{
+    var out = win.title ? [{ header: win.title }] : []
+    out.push({
       text: d.t("menu.restoreHere"),
       defaultAction: true,
       run: function() { d.restoreMinimized(win, hereWs) }
-    }]
+    })
     if (Model.canVisit(originWs) && originWs !== hereWs) {
       out.push({
         text: d.t("menu.restoreToSpace", String(Model.spaceSlot(originWs))),
