@@ -2,9 +2,15 @@ import QtQuick
 import QtTest
 import Quickshell
 import Quickshell.Hyprland
+import qs.Commons as Commons
 import "Model.js" as Model
 
-Item {
+Rectangle {
+  id: scene
+  width: 480
+  height: 64
+  color: Commons.Color.background
+
   component Output: QtObject {
     property string name
     property int id: name === "DP-1" ? 0 : 1
@@ -98,6 +104,39 @@ Item {
       return !Hyprland.views && cards().filter(c => c.hasFrame).length === n
     }
 
+    function checkAppearance(tile) {
+      const card = childImage(tile).parent
+      const corner = card.mapToItem(scene, 0, 0)
+      const centre = card.mapToItem(scene, card.width / 2, card.height / 2)
+      dockObj.config = { hover: "none" }
+      mouseMove(scene, scene.width - 1, scene.height - 1)
+      tryCompare(tile, "hovered", false)
+      const resting = grabImage(scene)
+      mouseMove(tile, tile.width / 2, tile.height / 2)
+      tryCompare(tile, "hovered", true)
+      verify(resting.equals(grabImage(scene)), "Hover disabled should leave the entire card unchanged")
+
+      // The red snapshot and white outline must both stop at the curve.
+      // Without shaders they stay square together.
+      const software = card.GraphicsInfo.api === GraphicsInfo.Software
+      compare(resting.pixel(corner.x, corner.y), software ? Commons.Color.foreground : scene.color)
+      compare(resting.pixel(centre.x, centre.y), Qt.rgba(1, 0, 0, 1))
+      Commons.Style.cornerRadius = 0
+      verify(!card.layer.enabled)
+      compare(grabImage(scene).pixel(corner.x, corner.y), Commons.Color.foreground)
+      Commons.Style.cornerRadius = 8
+      dockObj.config = { hover: "scale" }
+      tryCompare(card.parent, "scale", 1.15)
+      dockObj.config = { hover: "lift" }
+      tryCompare(card.parent, "scale", 1)
+      verify(card.parent.lift > 0)
+      dockObj.config = { hover: "glow" }
+      tryCompare(card.parent, "lift", 0)
+      verify(tile.children.some(c => c instanceof Loader && c.item && Qt.colorEqual(c.item.color, dockObj.ink.accent)))
+      mouseMove(scene, scene.width - 1, scene.height - 1)
+      dockObj.config = { hover: "scale" }
+    }
+
     function test_safety() {
       Quickshell.screens = [a, b]
       Hyprland.monitors = { values: [a, b] }
@@ -148,6 +187,7 @@ Item {
       compare(cards()[0].snapshot, first)
       panel.folded = false
       waitUntil(() => loaded(Model.MINIMIZED_THUMBS))
+      checkAppearance(cards()[0])
       compare(Hyprland.frames, Model.MINIMIZED_THUMBS)
       verify(cards().slice(8).every(c => !c.snapshot))
       panel.folded = true

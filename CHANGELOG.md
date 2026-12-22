@@ -8,6 +8,12 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Fixed
+
+- Minimized window thumbnails and icon cards no longer stick out past
+  rounded corners, even in stacks. Hovering uses only the selected icon
+  effect, without an extra coloured outline.
+
 ## [0.16.1] - 2026-12-22
 
 ### Changed
