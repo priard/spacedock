@@ -75,7 +75,7 @@ test("Qt Quick lays out the dock within the plan", t => {
       property var tooltip: menu
     }`,
     I18n: "QtObject { function formatNumber(n) { return String(n) } }",
-    Util: "QtObject { function alpha(c, a) { return c } }"
+    Util: "QtObject { function alpha(c, a) { return Qt.alpha(c, a) } }"
   })
 
   for (const name of ["DockWindow", "DockRow", "Section", "IconStack", "IconMetrics", "KeyedModel", "WorkspaceDrag", "DropGap",

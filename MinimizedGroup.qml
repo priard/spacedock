@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -285,6 +286,17 @@ Item {
     }
   }
 
+  // All cards share a frame size. Mask the snapshot and fallback together,
+  // leaving the app badge outside. Software rendering needs square edges.
+  Rectangle {
+    id: cardMask
+    width: group.card.width
+    height: group.card.height
+    radius: GraphicsInfo.api === GraphicsInfo.Software ? 0 : Math.min(Style.cornerRadius, 2)
+    visible: false
+    layer.enabled: radius > 0
+  }
+
   DockRow {
     id: row
     vertical: group.vertical
@@ -449,11 +461,18 @@ Item {
           Rectangle {
             id: cardBox
             anchors.centerIn: parent
-            width: group.card.width
-            height: group.card.height
-            radius: Model.corner(Style.cornerRadius, 3)
+            width: cardMask.width
+            height: cardMask.height
             color: Commons.Color.background
             clip: true
+            layer.enabled: cardMask.layer.enabled && tile.shown
+            layer.smooth: true
+            layer.effect: MultiEffect {
+              maskEnabled: true
+              maskSource: cardMask
+              maskThresholdMin: 0.5
+              maskSpreadAtMin: 1
+            }
 
             // Fallback miniature window chrome while no captured frame is present.
             Item {
@@ -496,10 +515,10 @@ Item {
 
             Rectangle {
               anchors.fill: parent
-              radius: cardBox.radius
+              radius: cardMask.radius
               color: "transparent"
               border.width: 1
-              border.color: tile.hovered ? group.dock.ink.accent : Util.alpha(Commons.Color.foreground, 0.25)
+              border.color: Util.alpha(Commons.Color.foreground, 0.25)
             }
           }
 

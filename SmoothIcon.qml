@@ -58,7 +58,8 @@ Item {
     anchors.verticalCenterOffset: fit ? fit.dy * height : 0
     width: root.width
     height: root.height
-    scale: fit ? fit.scale : 1
+    // Artwork that cannot be measured keeps the same clear margin.
+    scale: fit ? fit.scale : root.metrics ? 0.9 : 1
     sourceSize: root.sourceSize
     fillMode: root.fillMode
     smooth: root.smooth

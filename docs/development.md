@@ -6,6 +6,8 @@ Omarchy dock plugin (Quickshell / QML), loaded live from
 - Everything in the repo is in English: names, comments, docs, changelog,
   commits, PRs. Talk to the user in Polish.
 - No AI attribution anywhere. One topic per commit, body explaining why.
+- Work on `new`, starting from the latest `main` for each release cycle.
+  Keep `main` for releases merged through pull requests.
 - Update CHANGELOG.md with every user-visible change. Bump `manifest.json`
   on release and follow the release steps below.
 - Tests: `node --test tests/`. Logic lives in `Model.js` (pure, tested); QML
@@ -51,9 +53,12 @@ tags or publishing anything.
    uv run tools/presentation/release_cover.py "$tag"
    ```
 
-3. When publishing, push the release commit and tag and create the GitHub
-   release with its English notes. Leave out the README screenshot and
-   the cover comment. Keep contributor credits and links.
+3. When publishing, push `new` with the release commit and open a pull
+   request from `new` into `main`. Merge it once the required checks and
+   reviews pass. Fetch the merged commit, run the tests on it and tag that
+   exact commit on `main`. Push the tag and create the GitHub release with
+   its English notes. Leave out the README screenshot and the cover comment.
+   Keep contributor credits and links.
 
 4. **For major and minor releases only**, attach the cover from this checkout
    as soon as the release exists.

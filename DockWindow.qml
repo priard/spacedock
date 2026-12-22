@@ -117,8 +117,9 @@ PanelWindow {
   readonly property int iconInset: fit.inset
   readonly property int indicatorMargin: Math.max(1, Math.round(iconInset / 3))
   // Keep the entire row on one axis, including controls and idle pins.
-  // Even an icon with no padding needs 2px of clearance from its marks.
-  readonly property int iconOffset: Math.max(0, indicatorMargin + spacing.dot + 2 - iconInset)
+  // Marks need 2px of clearance. The artwork fills at most 90% of its box,
+  // so its own margin counts and icons rise only when that is not enough.
+  readonly property int iconOffset: Math.max(0, indicatorMargin + spacing.dot + 2 - iconInset - Math.round(iconSize * 0.05))
   readonly property int iconOffsetX: iconOffset * inwardX
   readonly property int iconOffsetY: iconOffset * inwardY
   readonly property alias iconMetrics: sampler

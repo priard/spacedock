@@ -8,6 +8,25 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.16.2] - 2026-12-22
+
+### Changed
+
+- Dock icons are slightly larger and sit closer to their window indicators.
+  They are centred in the dock again, without the extra space underneath.
+  The dock keeps its height.
+
+### Fixed
+
+- Minimized window thumbnails and icon cards now fit neatly inside
+  their outline, even in stacks. Rounded corners use a radius of at most
+  2 px. Hovering uses only the selected icon effect, without an extra
+  coloured outline.
+- With **Background → None**, the active workspace's highlight now stands out
+  from the wallpaper instead of blending into a similar tone.
+- Switching workspaces no longer flashes a grey background behind the
+  previous and the next workspace.
+
 ## [0.16.1] - 2026-12-22
 
 ### Changed

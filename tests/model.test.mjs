@@ -793,7 +793,10 @@ test("icon alignment accounts for transparent padding, shape and faint shadows",
   assert.ok(Math.abs(square.scale * 40 - padded.scale * 28) < 0.001)
   assert.ok(Math.abs(padded.dx * 40 - 4 * padded.scale) < 0.001)
   assert.ok(Math.abs(padded.dy * 40 + 3 * padded.scale) < 0.001)
-  assert.ok(square.scale < circle.scale && circle.scale < wide.scale && wide.scale < 1)
+  assert.ok(square.scale < circle.scale && circle.scale < wide.scale)
+  // Leaves the margin DockWindow.iconOffset counts on.
+  assert.equal(wide.scale, 0.9)
+  assert.ok(Math.abs(square.scale - 0.84) < 0.001)
   assert.equal(wide.dx, 0)
   assert.equal(wide.dy, 0)
   assert.equal(fit(40, 40, () => 0), null)
@@ -868,6 +871,20 @@ test("dockBorder adapts its tone to light, dark, opaque and bare docks", () => {
   const darkDivSeen = M.over(darkDiv, darkSurface)
   assert.ok(darkDivSeen.r > darkSurface.r)
   assert.ok(M.contrast(darkDivSeen, darkSurface) >= 1.32 && M.contrast(darkDivSeen, darkSurface) < 1.5)
+})
+
+test("workspacePill stands off any wallpaper and keeps a fill that already does", () => {
+  const seen = (fill, wall) => M.contrast(M.over(M.workspacePill(fill, wall), wall), wall)
+  const cream = { ...M.parseCss("#f6e8db"), a: 0.54 }, ink = { ...M.parseCss("#1a1b26"), a: 0.54 }
+  for (const wall of ["#fde5c0", "#ffffff", "#808080", "#16161e", "#000000"].map(M.parseCss)) {
+    for (const fill of [cream, ink]) {
+      assert.ok(seen(fill, wall) >= 1.249, `${seen(fill, wall)}`)
+      assert.equal(M.workspacePill(fill, wall).a, 0.54)
+    }
+  }
+  const dark = M.parseCss("#16161e")
+  const kept = M.workspacePill(cream, dark)
+  assert.deepEqual([kept.r, kept.g, kept.b], [cream.r, cream.g, cream.b])
 })
 
 test("hairline snaps 1 px dividers to identical device-pixel widths at fractional scales", () => {
