@@ -558,6 +558,9 @@ PanelWindow {
   // Keeping the previous workspace open does not give it hover priority.
   property var openItems: []
   property string hotKey: ""
+  // The number clicked last: a second click counts only on the same one,
+  // as going to a workspace can slide another number under the pointer.
+  property string clickedSpace: ""
   function keepOpen(key) {
     if (window.openItems.indexOf(key) < 0) window.openItems = [key].concat(window.openItems)
   }
@@ -1056,9 +1059,14 @@ PanelWindow {
     var d = window.dock
     var pinned = d.pinnedAt(item.key)
     var out = []
-    var choices = Model.windowChoices(item.windows, ws)
+    // A workspace pin also lists the app's windows elsewhere, numbered as
+    // on the shelf.
+    var home = item.pinned && Model.isSpaceId(ws)
+    var away = home ? Model.awayWindows(d.windows, item.key, ws) : []
+    var scope = away.length ? -1 : ws
+    var choices = Model.windowChoices(item.windows.concat(away), scope)
     if (choices.length) {
-      const group = { header: d.t("menu.windows"), choices: choices, key: item.key, ws: ws }
+      const group = { header: d.t("menu.windows"), choices: choices, key: item.key, ws: scope }
       out.push(group)
       choices.forEach(function(row, i) {
         if (!row.title) row.title = d.t("menu.window", i + 1)
@@ -1079,6 +1087,7 @@ PanelWindow {
     var rows = d.agentSummary(item.windows).rows
     if (rows.length) {
       var isHerdr = rows[0].pane !== undefined
+      const start = out.length
       out.push({ header: d.t(isHerdr ? "menu.agents" : "menu.threads") })
       if (isHerdr) {
         rows.forEach(function(r) {
@@ -1104,10 +1113,27 @@ PanelWindow {
           }
         })
       }
+      // The only window is one click away already: Enter opens a thread.
+      if (choices.length === 1) out.slice(start).find(function(e) { return e.run }).defaultAction = true
       out.push({ header: "" })
     }
-    var minimized = item.pinned && Model.minimizedMatch(window.minimizedList, item.key, ws, window.monitorWs)
+    var minimized = Model.pinReach(item, ws, d.windows, window.minimizedList, window.monitorWs).minimized
     if (minimized) out = out.concat(window.restoreEntries(minimized), [{ header: "" }])
+    if (away.length) {
+      const bring = function(row) {
+        return function() {
+          var live = Model.liveWindows([row], d.windows, item.key, -1)
+          if (live.length === 1) d.bringWindow(live[0], ws)
+        }
+      }
+      const rows = choices.filter(function(row) { return row.ws !== ws })
+      const text = d.t("menu.bringHere", String(Model.spaceSlot(ws)))
+      out.push(rows.length === 1 ? { text: text, run: bring(rows[0]) } : { text: text, submenu: rows.map(function(row) {
+        return { text: d.t("menu.shelfWindow", Model.spaceSlot(row.ws), row.title), run: bring(row) }
+      }) })
+    }
+    if (home && (choices.length || minimized) && !d.singleWindowApps[item.key])
+      out.push({ text: d.t("menu.newWindow", String(Model.spaceSlot(ws))), run: function() { if (d.goTo(ws)) d.launch(item.key) } })
     if (Model.isSpaceId(ws) && pinned !== String(ws))
       out.push({ text: d.t("menu.pinHere", String(Model.spaceSlot(ws))), run: function() { d.pin(item.key, String(ws)) } })
     if (d.config.shelf && pinned !== "shelf")
@@ -1124,7 +1150,7 @@ PanelWindow {
           }
         })
       } else {
-        var minRows = choices.map(function(row) {
+        var minRows = choices.filter(function(row) { return scope === ws || row.ws === ws }).map(function(row) {
           return {
             text: row.ws ? d.t("menu.shelfWindow", Model.spaceSlot(row.ws), row.title) : row.title,
             checked: row.focused,
@@ -1157,11 +1183,12 @@ PanelWindow {
     var d = window.dock
     var hereWs = window.monitorWs
     var originWs = win.originWs
-    var out = [{
+    var out = win.title ? [{ header: win.title }] : []
+    out.push({
       text: d.t("menu.restoreHere"),
       defaultAction: true,
       run: function() { d.restoreMinimized(win, hereWs) }
-    }]
+    })
     if (Model.canVisit(originWs) && originWs !== hereWs) {
       out.push({
         text: d.t("menu.restoreToSpace", String(Model.spaceSlot(originWs))),
@@ -1221,19 +1248,25 @@ PanelWindow {
     return [{ text: "‹  " + entry.text, back: entries, backIndex: index }, { header: "" }].concat(entry.submenu)
   }
 
-  // Shared by the apps button, empty dock space and the overflow menu.
-  function openSettingsMenu(anchor) {
+  // Shared by the apps button, empty dock space, the overflow menu and the
+  // workspace numbers, which add starting that workspace's pins.
+  function openSettingsMenu(anchor, section) {
     var d = window.dock
     window.hovered = null
     window.closePreview()
-    window.menuEntries = [
+    window.menuEntries = (section && d.missingPins(section).length ? [
+      { text: d.t("menu.startPins", String(Model.spaceSlot(section.id))), run: function() {
+        var live = window.sectionsById[section.id]
+        if (live) d.startPins(live)
+      } },
+      { header: "" }] : []).concat([
       { text: d.t("settings.position"), submenu: (d.positions || Model.availablePositions(barEdge)).map(function(edge) {
         return { text: d.t("settings.option." + edge), checked: edge === window.position,
           run: function() { d.setOption("position", edge) } }
       }) },
       { text: d.t("menu.autohideSmart"), checked: d.config.autohide === "smart",
         run: function() { d.setOption("autohide", d.config.autohide === "smart" ? "off" : "smart") } },
-      { text: d.t("menu.settings"), run: function() { d.settingsOpen = true } }]
+      { text: d.t("menu.settings"), run: function() { d.settingsOpen = true } }])
     window.menuWs = 0
     window.menuAnchor = anchor
   }
@@ -1311,13 +1344,15 @@ PanelWindow {
     if (!selected || selected !== window.overflowKey(entry, item)) { window.closeMenu(); return }
     // Leave the grab in place. Setting the new anchor dismisses » once
     // the context menu is ready, without a frame with no keyboard owner.
-    if (entry.kind === "workspace" || (!context && entry.kind !== "device")) window.closeMenu()
+    if (!context && entry.kind !== "device") window.closeMenu()
     if (entry.kind === "app") {
       if (context) window.openMenu(more, item, key === "shelf" ? -1 : Number(key))
       else if (key === "shelf") d.activateOnShelf(item)
       else d.activateInSection(item, Number(key))
-    } else if (entry.kind === "workspace" && section) d.activateSpace(section)
-    else if (entry.kind === "folder" || entry.kind === "drive") {
+    } else if (entry.kind === "workspace" && section) {
+      if (context) window.openSettingsMenu(more, section)
+      else d.activateSpace(section)
+    } else if (entry.kind === "folder" || entry.kind === "drive") {
       var folder = window.overflowFolder(entry)
       if (!folder || window.overflowKey(entry, folder.folder) !== selected) { window.closeMenu(); return }
       if (context) window.openFolderMenu(folder)

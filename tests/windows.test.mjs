@@ -215,8 +215,8 @@ test("the window chooser is local in a section and labels every workspace on the
   const pins = { shelf: ["editor"] }
   const sections = M.buildSections(pins, windows, 2, 0)
   const shelf = M.shelfItems(pins, windows, 2)[0]
-  assert.deepEqual(M.windowChoices(sections[0].items[0].windows, 1), [])
-  assert.deepEqual(M.windowChoices([windows[0]], -1), [])
+  // One window shows its title too: two sections can each hold one.
+  assert.deepEqual(M.windowChoices(sections[0].items[0].windows, 1).map(r => [r.title, r.ws]), [["<i>Draft</i> 1", 0]])
   assert.deepEqual(M.windowChoices([], -1), [])
   const local = M.windowChoices(sections[1].items[0].windows, 2)
   assert.equal(local.length, 49)
@@ -434,6 +434,22 @@ test("minimized helpers parse Omarchy origin tags, sanitize tooltips, bound card
   assert.equal(M.minimizedMatch(mList, "mail", -1, 5), mList[1])
   assert.equal(M.minimizedMatch(mList, "mail", -1, 1), mList[0])
   assert.equal(M.minimizedMatch(mList, "missing", -1, 1), null)
+})
+
+test("a pin without its own window leads to the app elsewhere before a parked window", () => {
+  const pin = { key: "mail", pinned: true, windows: [] }
+  const away = { key: "mail", ws: 3 }, other = { key: "web", ws: 3 }
+  const here = { key: "mail", originWs: 5 }, parked = { key: "mail", originWs: 3 }
+  const none = { minimized: null, away: [] }
+  assert.deepEqual(M.pinReach(pin, 5, [away, other], [parked, here], 1), { minimized: here, away: [] })
+  assert.deepEqual(M.pinReach(pin, 5, [away, other], [parked], 1), { minimized: null, away: [away] })
+  assert.deepEqual(M.pinReach(pin, 5, [other], [parked], 1), { minimized: parked, away: [] })
+  assert.deepEqual(M.pinReach(pin, 5, [other], [], 1), none)
+  assert.deepEqual(M.pinReach({ ...pin, windows: [{ key: "mail", ws: 5 }] }, 5, [away], [parked], 1), none)
+  // The shelf opens apps where the user is, and an unpinned icon has windows.
+  assert.deepEqual(M.pinReach(pin, -1, [away], [], 1), none)
+  assert.deepEqual(M.pinReach({ ...pin, pinned: false }, 5, [away], [parked], 1), none)
+  assert.deepEqual(M.pinReach(null, 5, [away], [parked], 1), none)
 })
 
 

@@ -114,6 +114,13 @@ Item {
     function activateInSection(item, ws) { lastItem = item; lastAction = ws + "/" + item.key }
     function activateOnShelf(item) { lastItem = item; lastAction = "shelf/" + item.key }
     function pinnedAt() { return "" }
+    property var singleWindowApps: ({})
+    function missingPins(section) { return section.items.filter(i => i.pinned) }
+    function activateSpace(section) { lastAction += "go:" + section.id + ";" }
+    function startPins(section) { lastAction += "start:" + section.id + ";" }
+    function goTo(ws) { lastAction = "go:" + ws; return true }
+    function launch(key) { lastAction += "/launch:" + key }
+    function bringWindow(win, ws) { lastAction = "bring:" + win.address + ">" + ws }
   }
 
   DockWindow { id: w; dock: fake; width: 1800 }
@@ -1322,7 +1329,10 @@ Item {
           { id: "t6", text: "Solo thread", state: "", project: "omazen", projectId: "p3", address: "0xt" }
         ]
       }
+      const height = w.screenHeight
       try {
+        // Tall enough for the whole menu, so folding a project shortens it.
+        w.screenHeight = 800
         const item = { key: "t3code", windows: [app] }
         w.openMenu(body, item, 1)
         var menu = findChild(w, "spacedockMenu")
@@ -1373,6 +1383,7 @@ Item {
       } finally {
         fake.agentData = Model.EMPTY_AGENT
         w.closeMenu()
+        w.screenHeight = height
       }
     }
 
@@ -2175,10 +2186,68 @@ Item {
         verify(!pin.minimized && pin.item.pinned && !child(pin, i => i.hollow === true))
         const here = child(w, i => i instanceof AppIcon && i.key === "music" && i.ws === 2)
         verify(!here.item.pinned && here.focused && !!child(here, i => i.bar === true))
+        // The pin now leads to workspace 2 and says so with one faint dot.
+        compare(pin.awayWs, 2)
+        const faint = child(pin, i => i.bar === false)
+        verify(faint && !faint.hollow && faint.opacity < 1)
+        verify(!child(pin, i => i.bar === true))
+        w.openMenu(pin, pin.item, pin.ws)
+        compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text),
+          ["---", "[2] menu.window", "---", "menu.bringHere", "menu.newWindow", "menu.pinHere", "menu.pinShelf"])
+        w.menuEntries[1].run()
+        compare(fake.lastAction, "2/0xab")
+        w.menuEntries[3].run()
+        compare(fake.lastAction, "bring:0xab>5")
+        w.menuEntries[4].run()
+        compare(fake.lastAction, "go:5/launch:music")
+        fake.singleWindowApps = {music: true}
+        w.openMenu(pin, pin.item, pin.ws)
+        verify(!w.menuEntries.some(e => e.text === "menu.newWindow"))
+        // With a window at home too, both are listed and only it minimizes.
+        const second = { key:"music", address:"0xac", toplevel:{}, ws:5 }
+        fake.windows = fake.windows.concat([second])
+        checkGeometry()
+        compare(pin.awayWs, 0)
+        w.openMenu(pin, pin.item, pin.ws)
+        compare(w.menuEntries.slice(1, 3).map(e => e.text), ["[5] menu.window", "[2] menu.window"])
+        const min = w.menuEntries.find(e => e.text === "menu.minimize")
+        verify(!min.submenu)
+        min.run()
+        compare(fake.lastAction, "min:5/0xac")
       } finally {
         fake.minimizedWindows = []
+        fake.singleWindowApps = {}
         w.closeMenu()
       }
+    }
+
+    function test_workspaceNumber() {
+      const section = child(w, i => i instanceof Section && i.ws === 2)
+      const number = child(section, i => i instanceof MouseArea && i.preventStealing)
+      function at(item) { return item.mapToItem(w, item.width / 2, item.height / 2) }
+      function press(times, button) {
+        const p = at(number)
+        // QtTest spaces separate clicks out so they never pair up.
+        if (times === 2) mouseDoubleClickSequence(w, p.x, p.y)
+        else mouseClick(w, p.x, p.y, button || Qt.LeftButton)
+        const done = fake.lastAction
+        fake.lastAction = ""
+        return done
+      }
+      compare(press(1), "go:2;")
+      compare(press(2), "go:2;start:2;")
+      fake.config = fake.normalize(Object.assign({}, fake.defaults, {workspaceLaunch: "single"}))
+      checkGeometry()
+      compare(press(2), "go:2;")
+      // The right button offers it apart from the dock's own entries.
+      compare(press(1, Qt.RightButton), "")
+      verify(w.menuOpen)
+      compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text).slice(0, 3),
+        ["menu.startPins", "---", "settings.position"])
+      w.menuEntries[0].run()
+      compare(fake.lastAction, "start:2;")
+      w.openSettingsMenu(body)
+      compare(w.menuEntries[0].text, "settings.position")
     }
 
     function test_minimized() {
@@ -2205,20 +2274,21 @@ Item {
         w.openMinimizedMenu(group, m1)
         waitUntil(() => w.menuOpen)
         compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text),
-          ["menu.restoreHere", "menu.restoreToSpace", "---", "menu.close"])
-        verify(w.menuEntries[0].defaultAction === true)
+          ["---", "menu.restoreHere", "menu.restoreToSpace", "---", "menu.close"])
+        compare(w.menuEntries[0].header, "Draft")
+        verify(w.menuEntries[1].defaultAction === true)
         fake.lastAction = ""
-        w.menuEntries[1].run()
+        w.menuEntries[2].run()
         compare(fake.lastAction, "restore:3/0xa1")
 
         // Context menu for m2 (originWs 1 == monitorWs 1): omits redundant Restore to workspace 1.
         w.openMinimizedMenu(group, m2)
         compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text),
-          ["menu.restoreHere", "---", "menu.close"])
+          ["---", "menu.restoreHere", "---", "menu.close"])
         fake.lastAction = ""
-        w.menuEntries[0].run()
+        w.menuEntries[1].run()
         compare(fake.lastAction, "restore:1/0xa2")
-        w.menuEntries[2].run()
+        w.menuEntries[3].run()
         compare(fake.lastAction, "closeMin:0xa2")
 
         // Disappearing while menu is open closes the menu.

@@ -68,6 +68,7 @@ Item {
       root.appLibrary.refreshIcons()
   }
   readonly property var windowKey: appCatalog.windowKey
+  readonly property var singleWindowApps: appCatalog.singleWindow
 
   // Keep hidden windows as process boundaries even on a scratchpad.
   // Windows on Omarchy's special:minimized workspace stay available so the
@@ -693,12 +694,14 @@ Item {
   }
 
   // An app in a section: its window there, else a window minimized from that
-  // workspace, else it starts there.
+  // workspace, else its window on another one, else any minimized window of
+  // it, else it starts there.
   // shortcut: the app opens on whichever workspace is in front when its window maps; launch through an exec rule if slow starters land elsewhere.
   function activateInSection(item, ws) {
     if (item.windows.length) { root.focusWindow(Model.nextWindow(item.windows)); return }
-    var minimized = Model.minimizedMatch(root.minimizedWindows, item.key, ws, root.activeWs)
-    if (minimized) { root.restoreMinimized(minimized, ws); return }
+    var reach = Model.pinReach(item, ws, root.windows, root.minimizedWindows, root.activeWs)
+    if (reach.minimized) { root.restoreMinimized(reach.minimized, ws); return }
+    if (reach.away.length) { root.focusWindow(Model.nextWindow(reach.away)); return }
     if (root.goTo(ws)) root.launch(item.key)
   }
 
@@ -711,13 +714,29 @@ Item {
     root.launch(item.key)
   }
 
-  // An empty workspace starts its pins, leaving minimized apps parked.
-  function activateSpace(section) {
-    if (!root.goTo(section.id) || section.running) return
-    section.items.forEach(function(item) {
-      if (item.pinned && !Model.minimizedMatch(root.minimizedWindows, item.key, section.id, root.activeWs))
-        root.launch(item.key)
+  // A workspace's pins with no window anywhere. An app open elsewhere stays
+  // there: starting a single-window one would pull the user after it.
+  function missingPins(section) {
+    var open = root.windows.concat(root.minimizedWindows)
+    return section.items.filter(function(item) {
+      return item.pinned && !open.some(function(w) { return w.key === item.key })
     })
+  }
+
+  function startPins(section) {
+    if (root.goTo(section.id)) root.missingPins(section).forEach(function(item) { root.launch(item.key) })
+  }
+
+  // Go to a workspace; an empty one also starts its pins if set to.
+  function activateSpace(section) {
+    if (root.config.workspaceLaunch === "single" && !section.running) root.startPins(section)
+    else root.goTo(section.id)
+  }
+
+  // Bring a window from another workspace to this one, and focus it.
+  function bringWindow(w, ws) {
+    root.moveWindows([w], ws)
+    root.focusWindow(w)
   }
 
   function moveWindows(list, ws) {

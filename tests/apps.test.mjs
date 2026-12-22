@@ -103,6 +103,8 @@ test("live desktop metadata follows edits, executable installs, XDG fallback and
   writeFileSync(join(dir, "edited-editor"), local.replace("--before", "--after"))
   writeFileSync(join(env.XDG_DATA_DIRS, "applications/Editor.desktop"),
     local.replace("Local", "System").replace("fixture-login-editor", "/usr/bin/true"))
+  writeFileSync(join(env.XDG_DATA_DIRS, "applications/Single.desktop"),
+    "[Desktop Entry]\nType=Application\nName=Single\nExec=/usr/bin/true\nSingleMainWindow=true\n")
   const result = spawnSync("quickshell", ["--no-color", "--path", dir], {
     cwd: dir, env, timeout: 12000, encoding: "utf8"
   })
@@ -111,6 +113,7 @@ test("live desktop metadata follows edits, executable installs, XDG fallback and
   assert.doesNotMatch(log, /(?:Type|Reference|Syntax)Error:|Binding loop|ERROR:/)
   assert.equal(existsSync(join(dir, "unexpected")), false)
   assert.match(log, /APP-RESTORED/)
+  assert.match(log, /APP-SINGLE \{"Single":true\}/)
   const samples = [...log.matchAll(/APP-RESULT (\d+) (\w+) (\w+) (\d+)/g)]
   assert.deepEqual(samples.map(([, , label, icon]) => [label, icon]), [
     ["old", "old"], ["modified", "modified"], ["replaced", "replaced"], ["fallback", "fallback"],
