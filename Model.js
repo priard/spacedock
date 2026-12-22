@@ -272,6 +272,9 @@ function normalizeConfig(raw) {
     collapse: c.collapse !== false,
     // Workspaces 1-5 (as on Omarchy's bar) get a section even when empty.
     defaultSpaces: c.defaultSpaces !== false,
+    // What starts an empty workspace's pinned apps from its number: "double"
+    // (a single click only goes there) or "single".
+    workspaceLaunch: choice(c.workspaceLaunch, ["double", "single"]),
     // A section with one app folds too; off, that app shows full size.
     collapseSingle: c.collapseSingle === true,
     previews: c.previews !== false,

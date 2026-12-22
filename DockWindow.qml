@@ -558,6 +558,9 @@ PanelWindow {
   // Keeping the previous workspace open does not give it hover priority.
   property var openItems: []
   property string hotKey: ""
+  // The number clicked last: a second click counts only on the same one,
+  // as going to a workspace can slide another number under the pointer.
+  property string clickedSpace: ""
   function keepOpen(key) {
     if (window.openItems.indexOf(key) < 0) window.openItems = [key].concat(window.openItems)
   }
@@ -1245,19 +1248,25 @@ PanelWindow {
     return [{ text: "‹  " + entry.text, back: entries, backIndex: index }, { header: "" }].concat(entry.submenu)
   }
 
-  // Shared by the apps button, empty dock space and the overflow menu.
-  function openSettingsMenu(anchor) {
+  // Shared by the apps button, empty dock space, the overflow menu and the
+  // workspace numbers, which add starting that workspace's pins.
+  function openSettingsMenu(anchor, section) {
     var d = window.dock
     window.hovered = null
     window.closePreview()
-    window.menuEntries = [
+    window.menuEntries = (section && d.missingPins(section).length ? [
+      { text: d.t("menu.startPins", String(Model.spaceSlot(section.id))), run: function() {
+        var live = window.sectionsById[section.id]
+        if (live) d.startPins(live)
+      } },
+      { header: "" }] : []).concat([
       { text: d.t("settings.position"), submenu: (d.positions || Model.availablePositions(barEdge)).map(function(edge) {
         return { text: d.t("settings.option." + edge), checked: edge === window.position,
           run: function() { d.setOption("position", edge) } }
       }) },
       { text: d.t("menu.autohideSmart"), checked: d.config.autohide === "smart",
         run: function() { d.setOption("autohide", d.config.autohide === "smart" ? "off" : "smart") } },
-      { text: d.t("menu.settings"), run: function() { d.settingsOpen = true } }]
+      { text: d.t("menu.settings"), run: function() { d.settingsOpen = true } }])
     window.menuWs = 0
     window.menuAnchor = anchor
   }
@@ -1335,13 +1344,15 @@ PanelWindow {
     if (!selected || selected !== window.overflowKey(entry, item)) { window.closeMenu(); return }
     // Leave the grab in place. Setting the new anchor dismisses » once
     // the context menu is ready, without a frame with no keyboard owner.
-    if (entry.kind === "workspace" || (!context && entry.kind !== "device")) window.closeMenu()
+    if (!context && entry.kind !== "device") window.closeMenu()
     if (entry.kind === "app") {
       if (context) window.openMenu(more, item, key === "shelf" ? -1 : Number(key))
       else if (key === "shelf") d.activateOnShelf(item)
       else d.activateInSection(item, Number(key))
-    } else if (entry.kind === "workspace" && section) d.activateSpace(section)
-    else if (entry.kind === "folder" || entry.kind === "drive") {
+    } else if (entry.kind === "workspace" && section) {
+      if (context) window.openSettingsMenu(more, section)
+      else d.activateSpace(section)
+    } else if (entry.kind === "folder" || entry.kind === "drive") {
       var folder = window.overflowFolder(entry)
       if (!folder || window.overflowKey(entry, folder.folder) !== selected) { window.closeMenu(); return }
       if (context) window.openFolderMenu(folder)

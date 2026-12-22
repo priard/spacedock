@@ -115,6 +115,9 @@ Item {
     function activateOnShelf(item) { lastItem = item; lastAction = "shelf/" + item.key }
     function pinnedAt() { return "" }
     property var singleWindowApps: ({})
+    function missingPins(section) { return section.items.filter(i => i.pinned) }
+    function activateSpace(section) { lastAction += "go:" + section.id + ";" }
+    function startPins(section) { lastAction += "start:" + section.id + ";" }
     function goTo(ws) { lastAction = "go:" + ws; return true }
     function launch(key) { lastAction += "/launch:" + key }
     function bringWindow(win, ws) { lastAction = "bring:" + win.address + ">" + ws }
@@ -2216,6 +2219,35 @@ Item {
         fake.singleWindowApps = {}
         w.closeMenu()
       }
+    }
+
+    function test_workspaceNumber() {
+      const section = child(w, i => i instanceof Section && i.ws === 2)
+      const number = child(section, i => i instanceof MouseArea && i.preventStealing)
+      function at(item) { return item.mapToItem(w, item.width / 2, item.height / 2) }
+      function press(times, button) {
+        const p = at(number)
+        // QtTest spaces separate clicks out so they never pair up.
+        if (times === 2) mouseDoubleClickSequence(w, p.x, p.y)
+        else mouseClick(w, p.x, p.y, button || Qt.LeftButton)
+        const done = fake.lastAction
+        fake.lastAction = ""
+        return done
+      }
+      compare(press(1), "go:2;")
+      compare(press(2), "go:2;start:2;")
+      fake.config = fake.normalize(Object.assign({}, fake.defaults, {workspaceLaunch: "single"}))
+      checkGeometry()
+      compare(press(2), "go:2;")
+      // The right button offers it apart from the dock's own entries.
+      compare(press(1, Qt.RightButton), "")
+      verify(w.menuOpen)
+      compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text).slice(0, 3),
+        ["menu.startPins", "---", "settings.position"])
+      w.menuEntries[0].run()
+      compare(fake.lastAction, "start:2;")
+      w.openSettingsMenu(body)
+      compare(w.menuEntries[0].text, "settings.position")
     }
 
     function test_minimized() {

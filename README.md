@@ -191,9 +191,11 @@ Read about the [workspace model](docs/concept.md) and
   forward (again: the next one). With no window there, the pin takes you to
   the app on another workspace. An app that isn't running starts on the pin's
   workspace. Right-click the pin to bring a window over or open a new one.
-- **Workspace as a set.** Click an empty workspace’s label to go there
-  and start its pinned apps. Apps minimized from that workspace stay
-  minimized and Spacedock skips launching a second copy.
+- **Workspace as a set.** Click a workspace’s number to go there.
+  Double-click an empty one to also start its pinned apps, or right-click any
+  number and choose **Start pinned apps on workspace N**. Apps already open or
+  minimized anywhere are skipped. To start them with one click, choose
+  **Settings → Workspaces → Start pinned apps → Single click**.
 - **Reorder workspaces.** Drag a number and the other sections slide
   aside. Drop **4** before **1** to make it the new **1**. Workspaces
   **1–3** shift to **2–4** with their windows, pins and saved Omarchy

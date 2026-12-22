@@ -9,7 +9,8 @@ import "DockFit.js" as Fit
 // with collapsing on, more than one app unless those fold too) shows its apps
 // as a small stack instead, and opens out when the workspace comes to the
 // front or the pointer rests on it. Clicking the label or the stack goes
-// to the workspace, and starts its pinned apps when nothing runs there.
+// to the workspace. Double-clicking the label (or a single click, as set)
+// also starts its pinned apps when nothing runs there.
 Item {
   id: sec
 
@@ -277,6 +278,7 @@ Item {
 
     MouseArea {
       anchors.fill: parent
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
       cursorShape: sec.lifted ? Qt.ClosedHandCursor : Qt.PointingHandCursor
       preventStealing: true
       property point pressAt
@@ -291,7 +293,7 @@ Item {
         moved = false
       }
       onPositionChanged: function(event) {
-        if (!pressed) return
+        if (!(pressedButtons & Qt.LeftButton)) return
         var p = at(event)
         if (!moved && Math.hypot(p.x - pressAt.x, p.y - pressAt.y) > 6) {
           moved = true
@@ -305,7 +307,17 @@ Item {
           sec.sorter.release()
         }
       }
-      onClicked: if (!moved && sec.section) sec.dock.activateSpace(sec.section)
+      onClicked: function(event) {
+        if (moved || !sec.section) return
+        if (event.button === Qt.RightButton) { sec.dockWindow.openSettingsMenu(labelBox, sec.section); return }
+        sec.dockWindow.clickedSpace = sec.key
+        sec.dock.activateSpace(sec.section)
+      }
+      onDoubleClicked: function(event) {
+        if (event.button === Qt.LeftButton && sec.dock.config.workspaceLaunch === "double"
+            && sec.dockWindow.clickedSpace === sec.key && sec.section && !sec.section.running)
+          sec.dock.startPins(sec.section)
+      }
       onCanceled: if (sec.lifted) sec.sorter.cancel()
     }
   }

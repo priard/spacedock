@@ -714,13 +714,23 @@ Item {
     root.launch(item.key)
   }
 
-  // An empty workspace starts its pins, leaving minimized apps parked.
-  function activateSpace(section) {
-    if (!root.goTo(section.id) || section.running) return
-    section.items.forEach(function(item) {
-      if (item.pinned && !Model.minimizedMatch(root.minimizedWindows, item.key, section.id, root.activeWs))
-        root.launch(item.key)
+  // A workspace's pins with no window anywhere. An app open elsewhere stays
+  // there: starting a single-window one would pull the user after it.
+  function missingPins(section) {
+    var open = root.windows.concat(root.minimizedWindows)
+    return section.items.filter(function(item) {
+      return item.pinned && !open.some(function(w) { return w.key === item.key })
     })
+  }
+
+  function startPins(section) {
+    if (root.goTo(section.id)) root.missingPins(section).forEach(function(item) { root.launch(item.key) })
+  }
+
+  // Go to a workspace; an empty one also starts its pins if set to.
+  function activateSpace(section) {
+    if (root.config.workspaceLaunch === "single" && !section.running) root.startPins(section)
+    else root.goTo(section.id)
   }
 
   // Bring a window from another workspace to this one, and focus it.

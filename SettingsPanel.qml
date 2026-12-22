@@ -339,6 +339,13 @@ PanelWindow {
         Page {
           name: "workspaces"
           SwitchRow { option: "defaultSpaces"; label: panel.t("settings.defaultSpaces"); hint: panel.t("settings.defaultSpacesHint") }
+          ChoiceRow {
+            option: "workspaceLaunch"
+            equalWidths: true
+            label: panel.t("settings.workspaceLaunch")
+            hint: panel.t("settings.workspaceLaunchHint")
+            options: ["double", "single"]
+          }
           SwitchRow { option: "collapse"; label: panel.t("settings.collapse"); hint: panel.t("settings.collapseHint") }
           SwitchRow { option: "collapseSingle"; label: panel.t("settings.collapseSingle"); hint: panel.t("settings.collapseSingleHint") }
           SwitchRow { option: "minimizedPreviews"; label: panel.t("settings.minimizedPreviews"); hint: panel.t("settings.minimizedPreviewsHint") }

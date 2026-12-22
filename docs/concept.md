@@ -18,8 +18,9 @@ answers "what runs where" and "where does this app belong".
   section of the workspace they are on.
 - **The shelf is for apps you use everywhere** (a browser, the file manager):
   clicking one opens it on the workspace in front.
-- **A workspace is a set.** Clicking the label of a workspace where nothing
-  runs goes there and starts its pinned apps: one click sets up "mail".
+- **A workspace is a set.** Double-clicking the number of a workspace where
+  nothing runs goes there and starts its pinned apps, which sets up "mail".
+  A single click only goes there, unless set to start them too.
 - **The number is a position.** Dragging it moves the whole set. Hyprland
   renumbers the workspaces, so windows keep their arrangement and the same
   window stays focused. Spacedock moves the pins and saved Omarchy layouts
@@ -53,6 +54,8 @@ switches. The section in front carries the theme's accent.
 - A pin never asks whether an app is limited to one window. Few launchers
   declare it (Spotify does not), and starting a running single-window app
   raises its window and pulls the user to that workspace.
+- The number uses a double click, not a modifier. The dock takes no keyboard
+  focus, and Wayland reports modifiers only to the focused surface.
 - Pins are desktop ids. A pinned app that is not installed is hidden, not
   removed from the file.
 - The section list and each section's icons follow keyed models, so delegates

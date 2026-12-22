@@ -66,7 +66,7 @@ const actionBodies = (() => {
   const src = source("Spacedock.qml")
   return ["goTo", "drop", "setPins", "pinnedAt", "moveWindows", "pin", "quit",
     "savePin", "syncPinMoves", "rejectPinMoves", "reorderWorkspaces", "activateInSection",
-    "activateOnShelf", "activateSpace", "focusWindow", "bringWindow", "restoreMinimized"].map(name => {
+    "activateOnShelf", "activateSpace", "missingPins", "startPins", "focusWindow", "bringWindow", "restoreMinimized"].map(name => {
     const start = src.indexOf("  function " + name + "(")
     assert.notEqual(start, -1)
     return [name, new Function("root", "Model", "settings", "Hyprland", "pinTimeout", "Date",
@@ -143,6 +143,27 @@ test("a pin follows its app to another workspace instead of launching it again",
   root.minimizedWindows = []
   root.activateInSection(item, 5)
   assert.deepEqual(launched, ["music"])
+})
+
+test("an empty workspace starts its pins only as set and never an app open elsewhere", () => {
+  const { root, commands } = actions()
+  let launched = []
+  root.launch = key => launched.push(key)
+  root.windows = [{ key: "music", ws: 3 }]
+  root.minimizedWindows = [{ key: "chat", originWs: 2 }]
+  const section = { id: 5, running: false,
+    items: ["music", "chat", "term"].map(key => ({ key, pinned: true })).concat({ key: "loose", pinned: false }) }
+  root.activateSpace(section)
+  assert.deepEqual(launched, ["term"])
+  assert.equal(commands.length, 1)
+  launched = []
+  root.activateSpace({ ...section, running: true })
+  root.config.workspaceLaunch = "double"
+  root.activateSpace(section)
+  assert.deepEqual(launched, [])
+  assert.equal(commands.length, 3)
+  root.startPins(section)
+  assert.deepEqual(launched, ["term"])
 })
 
 test("navigation accepts high positive workspace ids without accepting invalid targets", () => {

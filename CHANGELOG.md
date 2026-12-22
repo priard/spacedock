@@ -15,9 +15,18 @@ All notable changes to Spacedock. The format follows
 - Right-click a pin to see its app's windows on every workspace, bring one
   over or open a new window there. Apps that declare a single window don't
   offer a new one.
+- Right-click a workspace number to start its pinned apps. The entry sits
+  above the dock's own options.
+- **Settings → Workspaces → Start pinned apps** chooses between a
+  double-click and a single click on the number.
 
 ### Changed
 
+- Clicking an empty workspace's number now only goes there. Double-click it
+  to start its pinned apps. Choose **Single click** in the settings to
+  restore the previous behaviour. Folded stacks, previews and **»** follow
+  the same setting and only start apps with **Single click**.
+- Starting a workspace's apps skips any already open or minimized elsewhere.
 - App menus show the window title even when there is only one window. Restore
   menus show it too.
 
