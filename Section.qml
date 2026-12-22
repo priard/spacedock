@@ -197,7 +197,10 @@ Item {
         const fill = sec.dock.workspaceFill
         return sec.dropTarget ? Qt.tint(fill, Util.alpha(sec.ink.accent, 0.16)) : fill
       }
-      return sec.dropTarget ? Style.hoverFill : sec.active ? Style.selectedAccentFill : "transparent"
+      if (sec.dropTarget) return Style.hoverFill
+      if (sec.active) return Style.selectedAccentFill
+      // Not "transparent": that is black at zero alpha, so the fade would flash grey.
+      return Util.alpha(sec.dockWindow.bare ? sec.dock.workspaceFill : Style.selectedAccentFill, 0)
     }
     border.width: sec.dropTarget && !sec.standalone ? 1 : 0
     border.color: sec.ink.accent

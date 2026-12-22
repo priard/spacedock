@@ -16,6 +16,8 @@ All notable changes to Spacedock. The format follows
   coloured outline.
 - With **Background → None**, the active workspace's highlight now stands out
   from the wallpaper instead of blending into a similar tone.
+- Switching workspaces no longer flashes a grey background behind the
+  previous and the next workspace.
 
 ## [0.16.1] - 2026-12-22
 

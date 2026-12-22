@@ -1526,6 +1526,8 @@ Item {
       fake.activeWs = 2
       compare(w.blurRegion.card, w.workspaceDrag.sections.itemAt(1).highlight)
       compare(sec.ink, fake.ink)
+      // The fade in and out keeps the fill's hue instead of passing through black.
+      compare(sec.highlight.color, Qt.alpha(fake.workspaceFill, 0))
       fake.config = fake.normalize(Object.assign({}, flags, {border:true}))
       compare(body.border.width, 0)
       compare(w.blurRegion.card.border.width, 0)
