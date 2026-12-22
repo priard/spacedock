@@ -8,6 +8,8 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.16.2] - 2026-12-22
+
 ### Changed
 
 - Dock icons are slightly larger and sit closer to their window indicators.
