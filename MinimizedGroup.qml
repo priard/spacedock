@@ -292,7 +292,7 @@ Item {
     id: cardMask
     width: group.card.width
     height: group.card.height
-    radius: GraphicsInfo.api === GraphicsInfo.Software ? 0 : Model.corner(Style.cornerRadius, 3)
+    radius: GraphicsInfo.api === GraphicsInfo.Software ? 0 : Math.min(Style.cornerRadius, 2)
     visible: false
     layer.enabled: radius > 0
   }

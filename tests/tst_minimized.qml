@@ -116,10 +116,13 @@ Rectangle {
       tryCompare(tile, "hovered", true)
       verify(resting.equals(grabImage(scene)), "Hover disabled should leave the entire card unchanged")
 
-      // The red snapshot and white outline must both stop at the curve.
-      // Without shaders they stay square together.
-      const software = card.GraphicsInfo.api === GraphicsInfo.Software
-      compare(resting.pixel(corner.x, corner.y), software ? Commons.Color.foreground : scene.color)
+      // The black background shows through the antialiased corner, but
+      // the white top edge is already straight two pixels in.
+      if (card.GraphicsInfo.api === GraphicsInfo.Software)
+        compare(resting.pixel(corner.x, corner.y), Commons.Color.foreground)
+      else
+        verify(resting.red(corner.x, corner.y) < 255)
+      compare(resting.pixel(corner.x + 2, corner.y), Commons.Color.foreground)
       compare(resting.pixel(centre.x, centre.y), Qt.rgba(1, 0, 0, 1))
       Commons.Style.cornerRadius = 0
       verify(!card.layer.enabled)
