@@ -2,7 +2,8 @@ import QtQuick
 import "Model.js" as Model
 
 // One app in a section or on the shelf: its icon, a dot per window (a bar for
-// the focused one), and a hollow dot for a minimized pin. A press that
+// the focused one), a hollow dot for a minimized pin and a faint one for a
+// pin whose app only runs on another workspace. A press that
 // moves becomes a drag the dock window carries; a press that does not is a
 // click (left: activated, right: menu).
 Item {
@@ -18,8 +19,11 @@ Item {
   // Windows the dots count: those on this workspace, or on the shelf those
   // on the one in front.
   readonly property var dotWindows: !item ? [] : ws >= 1 ? item.windows : (item.here || [])
-  readonly property bool minimized: !!(item && item.pinned && Model.minimizedMatch(
-    dockWindow.dock.minimizedWindows, key, ws, dockWindow.dock.activeWs))
+  readonly property var reach: Model.pinReach(item, ws, dockWindow.dock.windows,
+    dockWindow.dock.minimizedWindows, dockWindow.dock.activeWs)
+  readonly property bool minimized: !!reach.minimized
+  // The workspace a click on this pin leads to instead, 0 for none.
+  readonly property int awayWs: reach.away.length ? Model.nextWindow(reach.away).ws : 0
   readonly property var indicators: Model.windowIndicators(dotWindows, minimized)
   readonly property bool focused: indicators.barIndex >= 0
 
@@ -38,7 +42,12 @@ Item {
   // A window of this app asked for attention and has not been seen since.
   readonly property string urgency: attention !== "off" && item ? Model.windowUrgency(item.windows, dockWindow.dock.urgent) : ""
   readonly property bool urgent: urgency !== ""
-  onHoveredChanged: dockWindow.hoverIcon(hovered ? icon : null, hovered ? dockWindow.dock.nameFor(key) : "")
+  function tip() {
+    var name = dockWindow.dock.nameFor(key)
+    return awayWs ? dockWindow.dock.t("pin.away", name, String(Model.spaceSlot(awayWs))) : name
+  }
+  onHoveredChanged: dockWindow.hoverIcon(hovered ? icon : null, hovered ? tip() : "")
+  onAwayWsChanged: if (hovered) dockWindow.hoverIcon(icon, tip())
 
   // Just dropped here from the launcher: it pops into the room it was given.
   readonly property bool landed: dockWindow.landKey === key && dockWindow.landTarget === (ws >= 1 ? String(ws) : "shelf")
@@ -193,7 +202,7 @@ Item {
     y: vertical ? (parent.height - height) / 2 : cross
     spacing: 3
     Repeater {
-      model: icon.indicators.count
+      model: icon.awayWs ? 1 : icon.indicators.count
       delegate: Rectangle {
         required property int index
         readonly property bool hollow: index === icon.indicators.hollowIndex
@@ -205,6 +214,7 @@ Item {
         color: hollow ? "transparent" : bar ? icon.ink.accent : icon.ink.text
         border.width: hollow ? 1 : 0
         border.color: icon.ink.text
+        opacity: icon.awayWs ? 0.4 : 1
         Behavior on length { NumberAnimation { duration: icon.dockWindow.dock.duration(160); easing.type: Easing.OutCubic } }
       }
     }

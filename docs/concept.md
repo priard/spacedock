@@ -10,6 +10,9 @@ answers "what runs where" and "where does this app belong".
 - **An app has one home.** It is pinned either to a workspace's section or to
   the shelf, never to both and never twice. Dragging moves the pin, so there is
   nothing to keep in sync.
+- **A pin leads home.** With no window on its workspace, a pin goes to the
+  app's window on another one rather than starting a second copy. The shelf
+  is the place for apps that should open wherever the user is.
 - **Sections show reality too.** A section lists its pinned apps first, then
   whatever runs on that workspace unpinned. Windows of a shelf app show in the
   section of the workspace they are on.
@@ -47,6 +50,9 @@ switches. The section in front carries the theme's accent.
   Omarchy's app library, so it opens where the user now looks. Exec rules were
   not used: single-instance apps open their window from an existing process,
   which the rule does not match.
+- A pin never asks whether an app is limited to one window. Few launchers
+  declare it (Spotify does not), and starting a running single-window app
+  raises its window and pulls the user to that workspace.
 - Pins are desktop ids. A pinned app that is not installed is hidden, not
   removed from the file.
 - The section list and each section's icons follow keyed models, so delegates

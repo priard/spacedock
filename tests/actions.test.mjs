@@ -66,7 +66,7 @@ const actionBodies = (() => {
   const src = source("Spacedock.qml")
   return ["goTo", "drop", "setPins", "pinnedAt", "moveWindows", "pin", "quit",
     "savePin", "syncPinMoves", "rejectPinMoves", "reorderWorkspaces", "activateInSection",
-    "activateOnShelf", "activateSpace", "restoreMinimized"].map(name => {
+    "activateOnShelf", "activateSpace", "focusWindow", "bringWindow", "restoreMinimized"].map(name => {
     const start = src.indexOf("  function " + name + "(")
     assert.notEqual(start, -1)
     return [name, new Function("root", "Model", "settings", "Hyprland", "pinTimeout", "Date",
@@ -78,7 +78,7 @@ function actions() {
   const saves = [], commands = []
   let now = 0
   const pinTimeout = { restart() { this.running = true }, stop() { this.running = false } }
-  const root = { activeWs: 1, pins: { 1: ["app"] }, pendingMoves: Object.create(null), pinRoutes: new Map(), windows: [] }
+  const root = { activeWs: 1, config: { workspaceLaunch: "single" }, minimizedWindows: [], pins: { 1: ["app"] }, pendingMoves: Object.create(null), pinRoutes: new Map(), windows: [] }
   const settings = { change(patch, callback) {
     Object.assign(root, patch)
     if (callback) saves.push((pins = root.pins) => callback({ pins }))
@@ -118,6 +118,31 @@ test("a pin on a different workspace restores just its window and leaves the spe
   commands.length = 0
   root.activateSpace({ id: 5, running: false, items: [item, {key:"term", pinned:true}] })
   assert.deepEqual(commands, ['hl.dsp.focus({ workspace = "5" })'])
+})
+
+test("a pin follows its app to another workspace instead of launching it again", () => {
+  const { root, commands } = actions()
+  const launched = []
+  root.launch = key => launched.push(key)
+  const item = { key: "music", pinned: true, windows: [] }
+  root.windows = [{ key: "music", ws: 3, address: "0xa" }, { key: "music", ws: 4, address: "0xb" }]
+  root.activateInSection(item, 5)
+  assert.match(commands[0], /focus.*address:0xa/)
+  assert.ok(commands.every(c => !c.includes("workspace")))
+  root.windows[0].focused = true
+  commands.length = 0
+  root.activateInSection(item, 5)
+  assert.match(commands[0], /focus.*address:0xb/)
+  // Parked from elsewhere: it comes to the pin, never through a launch.
+  root.windows = []
+  root.minimizedWindows = [{ key: "music", originWs: 3, address: "0xc", tags: [], toplevel: {} }]
+  commands.length = 0
+  root.activateInSection(item, 5)
+  assert.ok(commands.some(c => c.includes('move({ workspace = "5"') && c.includes("0xc")))
+  assert.deepEqual(launched, [])
+  root.minimizedWindows = []
+  root.activateInSection(item, 5)
+  assert.deepEqual(launched, ["music"])
 })
 
 test("navigation accepts high positive workspace ids without accepting invalid targets", () => {

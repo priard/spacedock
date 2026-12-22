@@ -8,10 +8,26 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Added
+
+- A faint dot under a pin means the app only runs on another workspace.
+  Hover over the pin to see which one.
+- Right-click a pin to see its app's windows on every workspace, bring one
+  over or open a new window there. Apps that declare a single window don't
+  offer a new one.
+
 ### Changed
 
 - App menus show the window title even when there is only one window. Restore
   menus show it too.
+
+### Fixed
+
+- Clicking a pin whose app runs on another workspace now goes straight to
+  that window. Single-window apps such as Spotify no longer make the dock
+  jump to the pin's workspace and back.
+- Clicking a pin restores a window minimized from another workspace when the
+  app has no other window, instead of launching the app again.
 
 ## [0.16.2] - 2026-12-22
 

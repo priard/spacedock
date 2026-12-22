@@ -114,6 +114,10 @@ Item {
     function activateInSection(item, ws) { lastItem = item; lastAction = ws + "/" + item.key }
     function activateOnShelf(item) { lastItem = item; lastAction = "shelf/" + item.key }
     function pinnedAt() { return "" }
+    property var singleWindowApps: ({})
+    function goTo(ws) { lastAction = "go:" + ws; return true }
+    function launch(key) { lastAction += "/launch:" + key }
+    function bringWindow(win, ws) { lastAction = "bring:" + win.address + ">" + ws }
   }
 
   DockWindow { id: w; dock: fake; width: 1800 }
@@ -2179,8 +2183,37 @@ Item {
         verify(!pin.minimized && pin.item.pinned && !child(pin, i => i.hollow === true))
         const here = child(w, i => i instanceof AppIcon && i.key === "music" && i.ws === 2)
         verify(!here.item.pinned && here.focused && !!child(here, i => i.bar === true))
+        // The pin now leads to workspace 2 and says so with one faint dot.
+        compare(pin.awayWs, 2)
+        const faint = child(pin, i => i.bar === false)
+        verify(faint && !faint.hollow && faint.opacity < 1)
+        verify(!child(pin, i => i.bar === true))
+        w.openMenu(pin, pin.item, pin.ws)
+        compare(w.menuEntries.map(e => e.header !== undefined ? "---" : e.text),
+          ["---", "[2] menu.window", "---", "menu.bringHere", "menu.newWindow", "menu.pinHere", "menu.pinShelf"])
+        w.menuEntries[1].run()
+        compare(fake.lastAction, "2/0xab")
+        w.menuEntries[3].run()
+        compare(fake.lastAction, "bring:0xab>5")
+        w.menuEntries[4].run()
+        compare(fake.lastAction, "go:5/launch:music")
+        fake.singleWindowApps = {music: true}
+        w.openMenu(pin, pin.item, pin.ws)
+        verify(!w.menuEntries.some(e => e.text === "menu.newWindow"))
+        // With a window at home too, both are listed and only it minimizes.
+        const second = { key:"music", address:"0xac", toplevel:{}, ws:5 }
+        fake.windows = fake.windows.concat([second])
+        checkGeometry()
+        compare(pin.awayWs, 0)
+        w.openMenu(pin, pin.item, pin.ws)
+        compare(w.menuEntries.slice(1, 3).map(e => e.text), ["[5] menu.window", "[2] menu.window"])
+        const min = w.menuEntries.find(e => e.text === "menu.minimize")
+        verify(!min.submenu)
+        min.run()
+        compare(fake.lastAction, "min:5/0xac")
       } finally {
         fake.minimizedWindows = []
+        fake.singleWindowApps = {}
         w.closeMenu()
       }
     }

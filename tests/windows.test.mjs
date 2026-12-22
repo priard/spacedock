@@ -436,6 +436,22 @@ test("minimized helpers parse Omarchy origin tags, sanitize tooltips, bound card
   assert.equal(M.minimizedMatch(mList, "missing", -1, 1), null)
 })
 
+test("a pin without its own window leads to the app elsewhere before a parked window", () => {
+  const pin = { key: "mail", pinned: true, windows: [] }
+  const away = { key: "mail", ws: 3 }, other = { key: "web", ws: 3 }
+  const here = { key: "mail", originWs: 5 }, parked = { key: "mail", originWs: 3 }
+  const none = { minimized: null, away: [] }
+  assert.deepEqual(M.pinReach(pin, 5, [away, other], [parked, here], 1), { minimized: here, away: [] })
+  assert.deepEqual(M.pinReach(pin, 5, [away, other], [parked], 1), { minimized: null, away: [away] })
+  assert.deepEqual(M.pinReach(pin, 5, [other], [parked], 1), { minimized: parked, away: [] })
+  assert.deepEqual(M.pinReach(pin, 5, [other], [], 1), none)
+  assert.deepEqual(M.pinReach({ ...pin, windows: [{ key: "mail", ws: 5 }] }, 5, [away], [parked], 1), none)
+  // The shelf opens apps where the user is, and an unpinned icon has windows.
+  assert.deepEqual(M.pinReach(pin, -1, [away], [], 1), none)
+  assert.deepEqual(M.pinReach({ ...pin, pinned: false }, 5, [away], [parked], 1), none)
+  assert.deepEqual(M.pinReach(null, 5, [away], [parked], 1), none)
+})
+
 
 test("title churn never schedules a global window refresh for the minimized tray", () => {
   const src = source("Spacedock.qml")

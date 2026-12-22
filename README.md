@@ -182,12 +182,15 @@ Read about the [workspace model](docs/concept.md) and
   running there unpinned. Each app shows up to three dots in window
   cycling order. The focused window's dot stretches into a bar. If there
   are more windows, they share the last solid dot. A hollow dot for
-  minimized windows takes one of the three spots.
+  minimized windows takes one of the three spots. A faint dot under a pin
+  means the app only runs on another workspace.
   Omarchy gives every monitor its own block of ten workspaces, so the dock
   on each monitor shows that block, numbered 1–10 as on the bar and as
   Super + number counts them.
 - **Pinned to a workspace.** Clicking an app in a section brings its window
-  forward (again: the next one), or goes to that workspace and starts it there.
+  forward (again: the next one). With no window there, the pin takes you to
+  the app on another workspace. An app that isn't running starts on the pin's
+  workspace. Right-click the pin to bring a window over or open a new one.
 - **Workspace as a set.** Click an empty workspace’s label to go there
   and start its pinned apps. Apps minimized from that workspace stay
   minimized and Spacedock skips launching a second copy.
@@ -204,8 +207,9 @@ Read about the [workspace model](docs/concept.md) and
   the original workspace once the pin is saved. Drag it onto the shelf to
   pin it there or off the dock to unpin it. Right-click to pin, unpin,
   minimize or close windows. The menu lists the app's windows by title, so
-  you can choose one to focus or minimize. A section lists only its own windows.
-  The shelf lists windows across workspaces with their numbers.
+  you can choose one to focus or minimize. The shelf and workspace pins list
+  windows across workspaces with their numbers. An unpinned icon lists only
+  the windows on its workspace.
 - **Minimized windows.** Windows parked on Omarchy's `special:minimized`
   workspace appear as 16:10 cards beside Trash. Each snapshot is centred
   and cropped to fill its card without stretching. Three or more
@@ -215,7 +219,9 @@ Read about the [workspace model](docs/concept.md) and
   window title, click to restore on the current workspace, or
   right-click to restore here, return to the original workspace, or close.
   A hollow dot under a pin marks a minimized window. When the pin has
-  no open window on its workspace, click it to restore one there.
+  no open window on its workspace, click it to restore one there. A window
+  minimized from another workspace comes back this way if the app has no
+  open window at all.
   A shelf pin uses the current workspace. Right-click either pin for
   the same restore choices as the card.
   Restoring elsewhere leaves the pin in place and shows the running window

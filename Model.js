@@ -137,6 +137,21 @@ function minimizedMatch(minimizedList, key, ws, activeWs) {
   return fallback
 }
 
+function awayWindows(windows, key, ws) {
+  return windows.filter(function(w) { return w.key === key && w.ws !== ws })
+}
+
+// What clicking a pin reaches when it has no window right here. A workspace
+// pin is the app's home, so it leads to the app wherever it runs: launching
+// a single-window app again would only bounce between the two workspaces.
+function pinReach(item, ws, windows, minimizedList, activeWs) {
+  if (!item || !item.pinned) return { minimized: null, away: [] }
+  var minimized = minimizedMatch(minimizedList, item.key, ws, activeWs)
+  if (minimized || ws < 1 || item.windows.length) return { minimized: minimized, away: [] }
+  var away = awayWindows(windows, item.key, ws)
+  return { minimized: away.length ? null : minimizedMatch(minimizedList, item.key, -1, activeWs), away: away }
+}
+
 // How long an animation meant to take `ms` runs: "theme" follows Omarchy's
 // animations toggle (`omarchy toggle animations`), "reduced" runs it in half
 // the time whatever Omarchy says, "off" skips it.
@@ -2217,7 +2232,7 @@ if (typeof module !== "undefined") module.exports = {
   MINIMIZED_THUMB_SIZE: MINIMIZED_THUMB_SIZE, ipcList: ipcList, clip: clip,
   minimizedGroup: minimizedGroup, isMinimizedWorkspace: isMinimizedWorkspace, minimizedOrigin: minimizedOrigin, minimizedOriginTags: minimizedOriginTags,
   minimizedTooltip: minimizedTooltip, minimizedCardSize: minimizedCardSize, liveMinimized: liveMinimized,
-  minimizedMatch: minimizedMatch,
+  minimizedMatch: minimizedMatch, awayWindows: awayWindows, pinReach: pinReach,
   pinMove: pinMove, trackPinMoves: trackPinMoves,
   isSpaceId: isSpaceId, canVisit: canVisit, liveWindows: liveWindows, folderList: folderList, editFolder: editFolder, validFolderPath: validFolderPath,
   pinFolderPath: pinFolderPath, hasBackground: hasBackground,

@@ -15,6 +15,7 @@ ShellRoot {
   AppCatalog {
     id: catalog
     onRevisionChanged: Qt.callLater(harness.sample)
+    onSingleWindowChanged: console.info("APP-SINGLE", JSON.stringify(singleWindow))
     onWatchInvalidated: {
       harness.watching = false
       restart.restart()

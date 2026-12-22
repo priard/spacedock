@@ -1056,9 +1056,14 @@ PanelWindow {
     var d = window.dock
     var pinned = d.pinnedAt(item.key)
     var out = []
-    var choices = Model.windowChoices(item.windows, ws)
+    // A workspace pin also lists the app's windows elsewhere, numbered as
+    // on the shelf.
+    var home = item.pinned && Model.isSpaceId(ws)
+    var away = home ? Model.awayWindows(d.windows, item.key, ws) : []
+    var scope = away.length ? -1 : ws
+    var choices = Model.windowChoices(item.windows.concat(away), scope)
     if (choices.length) {
-      const group = { header: d.t("menu.windows"), choices: choices, key: item.key, ws: ws }
+      const group = { header: d.t("menu.windows"), choices: choices, key: item.key, ws: scope }
       out.push(group)
       choices.forEach(function(row, i) {
         if (!row.title) row.title = d.t("menu.window", i + 1)
@@ -1109,8 +1114,23 @@ PanelWindow {
       if (choices.length === 1) out.slice(start).find(function(e) { return e.run }).defaultAction = true
       out.push({ header: "" })
     }
-    var minimized = item.pinned && Model.minimizedMatch(window.minimizedList, item.key, ws, window.monitorWs)
+    var minimized = Model.pinReach(item, ws, d.windows, window.minimizedList, window.monitorWs).minimized
     if (minimized) out = out.concat(window.restoreEntries(minimized), [{ header: "" }])
+    if (away.length) {
+      const bring = function(row) {
+        return function() {
+          var live = Model.liveWindows([row], d.windows, item.key, -1)
+          if (live.length === 1) d.bringWindow(live[0], ws)
+        }
+      }
+      const rows = choices.filter(function(row) { return row.ws !== ws })
+      const text = d.t("menu.bringHere", String(Model.spaceSlot(ws)))
+      out.push(rows.length === 1 ? { text: text, run: bring(rows[0]) } : { text: text, submenu: rows.map(function(row) {
+        return { text: d.t("menu.shelfWindow", Model.spaceSlot(row.ws), row.title), run: bring(row) }
+      }) })
+    }
+    if (home && (choices.length || minimized) && !d.singleWindowApps[item.key])
+      out.push({ text: d.t("menu.newWindow", String(Model.spaceSlot(ws))), run: function() { if (d.goTo(ws)) d.launch(item.key) } })
     if (Model.isSpaceId(ws) && pinned !== String(ws))
       out.push({ text: d.t("menu.pinHere", String(Model.spaceSlot(ws))), run: function() { d.pin(item.key, String(ws)) } })
     if (d.config.shelf && pinned !== "shelf")
@@ -1127,7 +1147,7 @@ PanelWindow {
           }
         })
       } else {
-        var minRows = choices.map(function(row) {
+        var minRows = choices.filter(function(row) { return scope === ws || row.ws === ws }).map(function(row) {
           return {
             text: row.ws ? d.t("menu.shelfWindow", Model.spaceSlot(row.ws), row.title) : row.title,
             checked: row.focused,
