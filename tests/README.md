@@ -31,9 +31,10 @@ The capture tests also simulate a lock with DPMS still on, missing lock
 information, late replies and an expired approval without a socket event.
 
 The private display tests use a recording Omarchy CLI to verify that the
-welcome screen respects existing settings, one-time consent, cancellation
-and external edits. They also cover failed writes, a failed IPC probe, a
-retry and restoration of the original dock visibility and background.
+welcome screen leaves the built-in dock unchanged on fresh installs,
+waits for unlock before an opted-in hide and respects external edits. They cover
+disabling the plugin at setup or later, failed writes, a failed IPC probe,
+an unconfirmed disable and restoration of visibility and background.
 A local fixture checks that disabling agent badges and Tailnet releases
 their data and workers.
 
@@ -68,6 +69,10 @@ the Omarchy bar. It moves to all four edges and parks offscreen while hidden.
 The test checks menu bounds, grid drop coordinates, the active dock edge and
 the saved preference. The offscreen Qt Quick tests also check smart hiding
 with dialogs and pointer reveal, hold and dismissal on every edge.
+
+The welcome layout fixture checks the expanded dialog and settings tip
+on all four edges at 1280 × 720 in English and Polish. It checks button
+alignment, scrolling and the launcher binding on a private clipboard.
 
 The services fixture starts the entry point with a temporary home, synthetic
 application library and local folders. It checks startup, opens a subfolder,

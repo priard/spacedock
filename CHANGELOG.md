@@ -13,6 +13,34 @@ All notable changes to Spacedock. The format follows
 - The [presentation kit](tools/presentation/README.md#github-release-covers)
   generates covers with short highlights for major and minor releases.
   Patch releases open directly with the fixes.
+- **Settings → Behavior → Launcher shortcut** copies a Super+Alt+Space
+  binding for `spacedock:apps`. It opens Omarchy’s app grid even with the
+  built-in dock disabled. Super+Space keeps opening the Omarchy menu.
+  The [README](README.md#launcher-shortcut) includes an optional terminal
+  command to set up the shortcut.
+
+### Changed
+
+- The welcome dialog explains how to restore Omarchy’s dock, open settings
+  or disable the built-in plugin. **More information** explains how to
+  minimize windows from an app’s right-click menu. The launcher shortcut
+  instructions moved to the README.
+- **Behavior → Omarchy dock** distinguishes **Hidden**, **Plugin disabled**
+  and **Visible**. Disabling the plugin here keeps Super+M and the title
+  bar’s − button working. If the plugin was disabled elsewhere while hidden,
+  **Enable minimizing** restores these controls.
+
+### Fixed
+
+- Wait for unlock before applying an explicit `onboardingHideDock` request.
+  On a fresh install, closing the welcome dialog leaves Omarchy unchanged.
+- Restore live workspace previews and minimized window thumbnails when
+  Quickshell reports the session lock status as a Qt list.
+- The expanded welcome dialog fits at 1280 × 720 on all four dock edges.
+  The title lines up with the text below it, without a duplicate launcher
+  icon. The action buttons have equal widths and consistent gaps.
+- Buttons on the Behavior page now match the widest label in each row
+  instead of stretching across the panel.
 
 ## [0.15.0] - 2026-12-21
 

@@ -11,7 +11,7 @@ Keep everyday apps on the shelf and browse your folders without leaving the dock
 
 ## Install
 
-On Omarchy, add and enable the plugin in one step.
+To install and enable Spacedock, run
 
 ```sh
 omarchy plugin add https://github.com/priard/spacedock.git --enable
@@ -30,37 +30,68 @@ To update an existing installation, run
 omarchy plugin update priard.spacedock
 ```
 
-On first launch, Spacedock checks Omarchy’s dock. If it is already disabled
-or off, the welcome bubble just shows how to open settings. Otherwise you
-can choose how the two docks work together.
+### Choose what happens to Omarchy’s dock
 
-- **Hide dock** sets Omarchy’s visibility to **Off**. Its plugin stays enabled
-  so `Super+Alt+Space` opens the app grid. Omarchy restores minimized windows
-  and stops handling `Super+M`. Spacedock confirms the change and offers to
-  restore the previous visibility.
-- **Disable Omarchy dock plugin** selects **Minimize only**. This removes the second dock
-  and clears its background while keeping `Super+M` and the title bar’s
-  minus button working. Use Spacedock’s launcher instead of `Super+Alt+Space`.
-- **Keep both** or close the initial bubble to leave Omarchy unchanged.
+When both docks are active, the welcome dialog offers three choices.
+You can change your choice later under **Spacedock settings → Behavior →
+Omarchy dock**.
 
-Right-click the app launcher or empty dock space and choose **Spacedock
-settings → Behavior → Omarchy dock** to change this later. The choices
-persist across restarts. If Omarchy’s dock fails to respond, check again in
-Settings. Spacedock never restarts the shared shell.
+- **Disable plugin** selects **Plugin disabled**. Spacedock disables
+  `omarchy.dock`, clears its background and restores the visibility setting
+  that Omarchy’s minimize command needs. Only Spacedock appears.
+  `Super+M`, the title bar’s − button and the right-click menu on an app
+  all minimize windows to Spacedock.
+- **Hide dock** saves the previous visibility and runs `omarchy dock visibility off`.
+  Omarchy restores minimized windows and pauses `Super+M` and the title
+  bar’s − button. You can still right-click a running app to minimize it.
+  Choose **Restore dock** to undo the change or **Keep hidden** to finish.
+- **Keep both** or close the dialog to leave Omarchy unchanged.
 
-For unattended setup, explicitly opt in by setting `"onboardingHideDock": true`
-in `~/.config/omarchy/spacedock.json` before first launch. This authorizes
-the same **Hide dock** action and its effects once. Spacedock consumes the
-flag before acting and asks separately about disabling the plugin. An
-existing installation without this flag gets the same choices as a new one.
+If you disabled the built-in plugin elsewhere while its visibility was off,
+choose **Enable minimizing** on the Behavior page to restore `Super+M` and −.
 
-Your settings carry over. Spacedock follows Omarchy's display language.
+For unattended setup, set `"onboardingHideDock": true` in
+`~/.config/omarchy/spacedock.json` before first launch to request the same
+**Hide dock** action once. Spacedock waits for unlock, checks that the dock
+is active and clears the flag before acting. Disabling the built-in plugin
+always requires a separate choice. Spacedock follows Omarchy’s display language.
 English and Polish are available.
+
+### Launcher shortcut
+
+`Super+Space` opens the Omarchy menu. By default, `Super+Alt+Space` opens
+the app grid through Omarchy’s dock plugin. Hiding the dock keeps this
+shortcut working. Disabling the plugin stops it.
+
+You can still open the grid with `omarchy-shell spacedock apps` or set
+**Settings → Behavior → Apps button** to **App launcher** and click it.
+Spacedock never changes your keybindings automatically.
+
+**Optional** — To make `Super+Alt+Space` open the grid through Spacedock,
+paste this block into a terminal. It adds the binding once and reloads Hyprland.
+
+```sh
+(
+  file="$HOME/.config/hypr/bindings.lua"
+  line='o.rebind("SUPER + ALT + SPACE", "Spacedock apps", hl.dsp.global("spacedock:apps"))'
+  [ -r "$file" ] || exit 1
+  grep -Fqx -- "$line" "$file" || printf '\n%s\n' "$line" >> "$file" || exit 1
+  hyprctl reload && hyprctl configerrors
+)
+```
+
+For manual setup, **Settings → Behavior → Copy binding** copies the same
+line. Paste it at the end of `~/.config/hypr/bindings.lua` and run
+`hyprctl reload`. If you customized `o.bind` to mirror Alt to AltGr, put
+`hl.unbind("SUPER + MOD5 + SPACE")` just above the new line to avoid
+triggering both actions with AltGr.
+
+To undo the change, remove the lines you added and run `hyprctl reload`.
 
 ## Remove
 
-If you turned off Omarchy's dock or set it to **Minimize only** in Spacedock,
-set **Settings → Behavior → Omarchy dock** back to **On** first. This
+If you hid Omarchy’s dock or disabled its plugin in Spacedock,
+set **Settings → Behavior → Omarchy dock** back to **Visible** first. This
 re-enables `omarchy.dock` and restores the saved visibility and background.
 Then run
 
@@ -74,8 +105,8 @@ Save receipts (`.spacedock-last-save` and `.spacedock-moves`) can remain
 beside it. Cached file previews in `thumbs/`, rendered icons in `icons/` and
 the `backdrop` colour sample can remain under `$XDG_CACHE_HOME/spacedock`
 (default `~/.cache/spacedock`). You can remove those cache files once the
-dock has stopped. Remove any agent hooks or Hyprland fallback configuration
-you added separately.
+dock has stopped. Remove any agent hooks, [launcher shortcut](#launcher-shortcut)
+or Hyprland fallback configuration you added separately.
 To keep the plugin installed but stop it, use `omarchy plugin disable priard.spacedock`.
 
 ## Dependencies

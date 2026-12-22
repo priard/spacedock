@@ -17,9 +17,10 @@ Item {
   property real anchorOffset: -1
 
   readonly property var dock: dockWindow.dock
-  readonly property bool autoHidden: !!dock.onboardingHidden
+  readonly property bool dockHidden: !!dock.onboardingHidden
   property bool expanded: false
   readonly property bool dockActive: !!dock.omarchyDockActive
+  readonly property bool offerDisable: dockHidden || dockActive
   readonly property bool hasAppsButton: dock.config.menuButton !== "hidden"
   readonly property string pos: dockWindow.position || "bottom"
   readonly property bool vertical: !!dockWindow.vertical
@@ -60,7 +61,7 @@ Item {
 
   readonly property real availW: Math.max(0, maxWidth - (vertical ? beakDepth : 0))
   readonly property real availH: Math.max(0, maxHeight - (vertical ? 0 : beakDepth))
-  readonly property int bubbleWidth: Math.max(0, Math.min(availW, Math.round(382 * Style.fontScale)))
+  readonly property int bubbleWidth: Math.max(0, Math.min(availW, Math.round(464 * Style.fontScale)))
   readonly property int innerWidth: Math.max(0, bubbleWidth - pad * 2)
   readonly property int chromeHeight: pad * 2 + headerRow.height + actionsBox.height + details.height + Style.spacing.md * 2 + Style.spacing.xs
   readonly property int bodyCap: Math.max(0, Math.floor(availH) - chromeHeight)
@@ -87,53 +88,18 @@ Item {
       x: card.pad
       y: card.pad
       width: card.innerWidth
-      height: Math.max(launcherBadge.height, titleText.implicitHeight, closeText.implicitHeight)
-
-      // Exact miniature of the dock's launcher icon so the user spots it at a glance.
-      Item {
-        id: launcherBadge
-        objectName: "onboardingLauncherIcon"
-        visible: card.hasAppsButton
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        readonly property int side: Math.round(card.fontSize * 1.25)
-        width: visible ? side : 0
-        height: visible ? side : 0
-        readonly property string art: dock.glyphSource ? dock.glyphSource("spacedock-apps") : ""
-        SmoothIcon {
-          visible: launcherBadge.art !== ""
-          anchors.fill: parent
-          sourceSize: Qt.size(width * 2, height * 2)
-          source: launcherBadge.art
-        }
-        Grid {
-          visible: launcherBadge.art === ""
-          readonly property int sq: Math.max(2, Math.round(launcherBadge.side * 0.22))
-          anchors.centerIn: parent
-          columns: 3
-          spacing: Math.max(1, Math.round(launcherBadge.side * 0.1))
-          Repeater {
-            model: launcherBadge.art === "" ? 9 : 0
-            delegate: Rectangle {
-              width: parent.sq
-              height: parent.sq
-              radius: Style.cornerRadius > 0 ? 1 : 0
-              color: card.textColor
-            }
-          }
-        }
-      }
+      height: Math.max(titleText.implicitHeight, closeText.implicitHeight)
 
       Text {
         id: titleText
+        objectName: "onboardingTitle"
         textFormat: Text.PlainText
-        anchors.left: launcherBadge.right
-        anchors.leftMargin: launcherBadge.visible ? Style.spacing.sm : 0
+        anchors.left: parent.left
         anchors.right: closeText.left
         anchors.rightMargin: Style.spacing.md
         anchors.verticalCenter: parent.verticalCenter
         elide: Text.ElideRight
-        text: dock.t(card.autoHidden || card.dockActive ? "onboarding.welcomeTitle" : "onboarding.settingsTitle")
+        text: dock.t(card.offerDisable ? "onboarding.welcomeTitle" : "onboarding.settingsTitle")
         color: card.textColor
         font.pixelSize: Math.round(card.fontSize * 1.08)
         font.bold: true
@@ -161,6 +127,7 @@ Item {
 
     Flickable {
       id: bodyScroll
+      objectName: "onboardingScroll"
       x: card.pad
       y: headerRow.y + headerRow.height + Style.spacing.md
       width: card.innerWidth
@@ -179,10 +146,12 @@ Item {
         wrapMode: Text.WordWrap
         text: {
           var tip = dock.t(card.hasAppsButton ? "onboarding.settingsBody" : "onboarding.settingsBodyNoButton")
-          if (!card.autoHidden && !card.dockActive) return tip
-          var intro = dock.t(card.autoHidden ? "onboarding.autoHidBody" : "onboarding.turnOffBody")
-          var paragraphs = [intro, dock.t("onboarding.disableHint")]
-          if (card.expanded) paragraphs.push(tip, dock.t("onboarding.privacy"))
+          if (!card.offerDisable) return tip + "\n" + dock.t("onboarding.terminal")
+          var intro = card.dockActive ? "onboarding.turnOffBody"
+            : dock.config.onboardingAutoHid ? "onboarding.autoHidBody" : "onboarding.hiddenBody"
+          var paragraphs = [dock.t(intro), dock.t("onboarding.disableHint"),
+            tip + "\n" + dock.t("onboarding.restoreHint")]
+          if (card.expanded) paragraphs.push(dock.t("onboarding.moreInfo") + "\n" + dock.t("onboarding.privacy"))
           return paragraphs.join("\n\n")
         }
         color: card.mutedColor
@@ -191,14 +160,25 @@ Item {
       }
     }
 
+    // Keep the text scrollable on unusually small displays or at large font sizes.
+    Rectangle {
+      visible: bodyScroll.interactive
+      width: Math.max(2, Style.spacing.xs)
+      height: bodyScroll.height * bodyScroll.visibleArea.heightRatio
+      x: bodyScroll.x + bodyScroll.width + Style.spacing.sm
+      y: bodyScroll.y + bodyScroll.height * bodyScroll.visibleArea.yPosition
+      radius: width / 2
+      color: Util.alpha(card.textColor, 0.4)
+    }
+
     Text {
       id: details
       objectName: "onboardingDetails"
       x: card.pad
       y: bodyScroll.y + bodyScroll.height
-      visible: card.dockActive || card.autoHidden
+      visible: card.offerDisable
       width: card.innerWidth
-      height: card.dockActive || card.autoHidden ? Math.ceil(card.fontSize * 1.5) + Style.spacing.md : 0
+      height: card.offerDisable ? Math.ceil(card.fontSize * 1.5) + Style.spacing.md : 0
       verticalAlignment: Text.AlignBottom
       textFormat: Text.PlainText
       text: dock.t(card.expanded ? "onboarding.less" : "onboarding.details")
@@ -217,39 +197,42 @@ Item {
       }
     }
 
-    Item {
+    Grid {
       id: actionsBox
       x: card.pad
       y: details.y + details.height + Style.spacing.md + Style.spacing.xs
       width: card.innerWidth
-      readonly property bool stack: primaryBtn.idealWidth + secondaryBtn.idealWidth + Style.spacing.md > width
-      readonly property real firstRow: stack ? primaryBtn.height + secondaryBtn.height + Style.spacing.sm : Math.max(primaryBtn.height, secondaryBtn.height)
-      height: firstRow + (extraBtn.visible ? Style.spacing.sm + extraBtn.height : 0)
+      spacing: Style.spacing.md
+      readonly property int count: card.offerDisable ? 3 : 2
+      readonly property real widest: Math.max(primaryBtn.idealWidth, secondaryBtn.idealWidth,
+        count === 3 ? extraBtn.idealWidth : 0)
+      columns: widest * count + spacing * (count - 1) <= width ? count : 1
+      readonly property real cellWidth: (width - spacing * (columns - 1)) / columns
 
       ActionButton {
         id: primaryBtn
         objectName: "onboardingPrimary"
         primary: true
-        x: 0
-        y: 0
-        width: actionsBox.stack ? actionsBox.width : Math.min(actionsBox.width, idealWidth)
-        label: dock.t(card.autoHidden || card.dockActive ? "onboarding.disable" : "onboarding.openSettings")
+        width: actionsBox.cellWidth
+        label: dock.t(card.offerDisable ? "onboarding.disable" : "onboarding.openSettings")
         onClicked: {
-          if (card.autoHidden || card.dockActive) dock.setOmarchyDockMode("minimize", true)
-          else { dock.dismissOnboarding(); dock.settingsOpen = true }
+          if (card.offerDisable) dock.setOmarchyDockMode("minimize", true)
+          else {
+            dock.dismissOnboarding()
+            dock.settingsPage = "behavior"
+            dock.settingsOpen = true
+          }
         }
       }
 
       ActionButton {
         id: secondaryBtn
         objectName: "onboardingSecondary"
-        x: actionsBox.stack ? 0 : primaryBtn.width + Style.spacing.md
-        y: actionsBox.stack ? primaryBtn.height + Style.spacing.sm : 0
-        width: actionsBox.stack ? actionsBox.width : Math.min(Math.max(0, actionsBox.width - primaryBtn.width - Style.spacing.md), idealWidth)
-        label: dock.t(card.autoHidden ? "onboarding.restoreDock"
+        width: actionsBox.cellWidth
+        label: dock.t(card.dockHidden ? "onboarding.restoreDock"
           : card.dockActive ? "onboarding.turnOff" : "onboarding.gotIt")
         onClicked: {
-          if (card.autoHidden || card.dockActive) dock.setOmarchyDockMode(card.autoHidden ? "on" : "off", true)
+          if (card.offerDisable) dock.setOmarchyDockMode(card.dockHidden ? "on" : "off", true)
           else dock.dismissOnboarding()
         }
       }
@@ -257,10 +240,9 @@ Item {
       ActionButton {
         id: extraBtn
         objectName: "onboardingKeep"
-        visible: card.autoHidden || card.dockActive
-        width: actionsBox.width
-        y: actionsBox.firstRow + Style.spacing.sm
-        label: dock.t(card.autoHidden ? "onboarding.keepHidden" : "onboarding.keepBoth")
+        visible: card.offerDisable
+        width: actionsBox.cellWidth
+        label: dock.t(card.dockHidden ? "onboarding.keepHidden" : "onboarding.keepBoth")
         onClicked: dock.dismissOnboarding()
       }
     }

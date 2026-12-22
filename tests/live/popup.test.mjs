@@ -16,8 +16,14 @@ const commons = "/usr/share/omarchy/shell/Commons"
 describe("live popups", { concurrency: 4 }, () => {
   test("turning off Tailnet and agent badges releases their data", t => runShell(t, "privacy.qml"))
 
-  for (const scenario of ["disabled", "off", "offline", "keep", "external", "restore", "auto", "disable", "save", "cli"])
+  for (const scenario of ["disabled", "off", "offline", "keep", "external", "restore", "auto", "disable",
+    "fresh", "locked", "later", "repair", "ignored", "save", "cli"])
     test("onboarding " + scenario, t => runShell(t, "onboarding.qml", "1280x720", "en", scenario))
+
+  for (const lang of ["en", "pl"])
+    for (const scenario of ["keep", "auto", "off", "disabled", "repair"])
+      test(`welcome and behavior fit 720p in ${lang} with dock ${scenario}`,
+        t => runShell(t, "welcome-layout.qml", "1280x720", lang, scenario))
 
   test("Quickshell opens and releases Spacedock popups on a private Wayland display",
     t => runShell(t, "shell.qml"))
@@ -85,7 +91,7 @@ async function runShell(t, fixture, mode = "1280x720", lang = "en", scenario = "
     writeFileSync(join(dir, "Other/last"), "ok")
     writeFileSync(join(dir, ".config/omarchy/spacedock.json"), JSON.stringify({
       ...(fixture === "position.qml" && mode === "540x960" ? { position: "right", autohide: "off" } : {}),
-      ...(scenario === "auto" || scenario === "disabled" ? { onboardingHideDock: true } : {}),
+      ...(["auto", "locked", "disabled"].includes(scenario) ? { onboardingHideDock: true } : {}),
       trash: false, drives: false, tailnet: false, agentStatus: false, agentIcons: false,
       driveFolder: { sort: "kind", extra: { custom: true } },
       folders: [{ path: "~/Downloads", display: "stack" }, { path: "~/Other" }]
@@ -98,16 +104,18 @@ async function runShell(t, fixture, mode = "1280x720", lang = "en", scenario = "
   }
   if (scenario) {
     env.WELCOME_CASE = scenario
-    if (scenario === "restore") rmSync(join(dir, ".config/omarchy/spacedock.json"))
+    if (fixture === "onboarding.qml" && ["fresh", "later", "restore", "disable", "off", "offline", "ignored"].includes(scenario))
+      rmSync(join(dir, ".config/omarchy/spacedock.json"))
     for (const name of ["omarchy", "omarchy-shell"])
       writeFileSync(join(env.PATH, name), readFileSync(new URL("dock-cli.sh", import.meta.url)), { mode: 0o700 })
     symlinkSync("/usr/bin/true", join(env.PATH, "omarchy-notification-send"))
     writeFileSync(join(dir, "actions"), "")
-    writeFileSync(join(dir, "enabled"), scenario === "disabled" ? "false" : "true")
-    writeFileSync(join(dir, "visibility"), scenario === "off" ? "off" : "always")
+    writeFileSync(join(dir, "enabled"), ["disabled", "repair"].includes(scenario) ? "false" : "true")
+    writeFileSync(join(dir, "visibility"), ["off", "repair"].includes(scenario) ? "off" : "always")
     writeFileSync(join(dir, "background"), "glassy")
   }
   if (fixture === "position.qml") symlinkSync("/usr/bin/true", join(env.PATH, "omarchy"))
+  if (fixture === "welcome-layout.qml") writeFileSync(join(dir, ".config/omarchy/language"), lang)
   if (fixture === "appearance.qml") {
     symlinkSync("/usr/bin/true", join(env.PATH, "omarchy"))
     env.TEST_LANGUAGE = lang
@@ -196,10 +204,13 @@ async function runShell(t, fixture, mode = "1280x720", lang = "en", scenario = "
     assert.doesNotMatch(log, /(?:WARN|ERROR).*\.qml[: ]|(?:Type|Reference|Syntax)Error:|Binding loop|ERROR:/)
     assert.match(log, /SPACEDOCK_POPUPS_OK/)
     if (scenario) {
-      const expected = ["disabled", "off", "offline", "keep", "external"].includes(scenario) ? []
-        : scenario === "disable" ? ["dock visibility off", "plugin disable omarchy.dock", "dock background none",
-          "dock visibility always", "dock background glassy", "plugin enable omarchy.dock"]
-        : [...(scenario === "cli" ? ["dock visibility off"] : []), "dock visibility off", "dock visibility always"]
+      const hide = "dock visibility off", restore = "dock visibility always", disable = "plugin disable omarchy.dock"
+      const cycle = [hide, disable, "dock background none", restore, "dock background glassy", "plugin enable omarchy.dock"]
+      const expected = fixture === "welcome-layout.qml" ? (scenario === "auto" ? [hide] : []) : {
+        fresh: [], locked: [hide], auto: [hide, restore], restore: [hide, restore],
+        disable: cycle, later: cycle, ignored: [hide, disable], save: [hide, restore], cli: [hide, hide, restore],
+        repair: ["dock background none", "dock visibility first-app"]
+      }[scenario] || []
       assert.deepEqual(readFileSync(join(dir, "actions"), "utf8").split("\n").filter(Boolean), expected)
     }
     if (fixture === "appearance.qml") {

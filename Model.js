@@ -987,11 +987,23 @@ function boundedCommand(args, limit, seconds) {
     'cap=$1; shift; "$@" | /usr/bin/head -c "$cap"', "bounded", String(limit + 1)].concat(args)
 }
 
-// Omarchy's own session-lock check uses this Hyprland field. WORKSPACE
-// short-circuits the lock check, so its absence of LOCK proves nothing.
-function unlocked(report) {
+// hyprctl JSON contains arrays. Quickshell's lastIpcObject exposes Qt
+// sequences that inherit from Array but fail Array.isArray().
+function lockReasons(report) {
   var reasons = report && report.solitaryBlockedBy
-  return Array.isArray(reasons) && reasons.every(function(reason) {
+  return Array.isArray(reasons) || reasons instanceof Array ? reasons : null
+}
+
+function monitorLocked(monitor) {
+  var reasons = lockReasons(monitor && monitor.lastIpcObject)
+  return !!reasons && reasons.indexOf("LOCK") >= 0
+}
+
+// WORKSPACE short-circuits Hyprland's lock check, so its absence of LOCK
+// proves nothing. Missing or malformed reports also block capture.
+function unlocked(report) {
+  var reasons = lockReasons(report)
+  return !!reasons && reasons.every(function(reason) {
     return typeof reason === "string" && reason !== "LOCK" && reason !== "WORKSPACE"
   })
 }
@@ -1665,6 +1677,13 @@ function omarchyPins(text) {
 var omarchyDockModes = ["always", "first-app", "hidden"]
 var OMARCHY_DOCK_CHOICES = ["off", "minimize", "on"]
 
+// Hiding the built-in dock changes shared settings and restores windows.
+// Only an explicit one-time request can authorize it before the welcome dialog.
+function hideDockOnSetup(revision, saved) {
+  return !!revision && revision !== "missing" && saved.onboardingHideDock === true
+    && saved.onboardingSeen !== true && saved.onboardingAutoHid !== true
+}
+
 function omarchyDockMode(on, saved) {
   if (!on) return "off"
   return omarchyDockModes.indexOf(saved) >= 0 ? saved : "first-app"
@@ -1695,23 +1714,23 @@ function parsePluginEnabled(text, id) {
 //   - `active`:            true only when Omarchy's dock is actually on screen
 //   - `minimizeReady`:     built-in plugin disabled while visibility != "off"
 //   - `needsRestart`:      plugin enabled in config yet fails to answer IPC
-//   - `needsPluginEnable`: visibility is "off" while plugin is still disabled
+//   - `needsVisibility`:   plugin disabled outside Spacedock while visibility is "off"
 function omarchyDockState(pluginEnabled, visibility, pluginLoaded) {
   var vis = String(visibility || "").trim()
   var visOn = omarchyDockModes.indexOf(vis) >= 0
   var known = vis === "off" || visOn
   var needsRestart = pluginEnabled === true && pluginLoaded === false
-  var needsPluginEnable = pluginEnabled === false && vis === "off"
+  var needsVisibility = pluginEnabled === false && vis === "off"
   var minimizeReady = pluginEnabled === false && visOn
   var active = visOn && pluginEnabled === true && pluginLoaded === true
-  var choice = !known ? "" : minimizeReady ? "minimize" : visOn ? "on" : "off"
+  var choice = !known ? "" : pluginEnabled === false ? "minimize" : visOn ? "on" : "off"
   return {
     known: known,
     active: active,
     minimizeReady: minimizeReady,
     choice: choice,
     needsRestart: needsRestart,
-    needsPluginEnable: needsPluginEnable
+    needsVisibility: needsVisibility
   }
 }
 
@@ -2120,7 +2139,8 @@ if (typeof module !== "undefined") module.exports = {
   deviceArt: deviceArt, TAILNET_FOLDS: TAILNET_FOLDS, tailnetFolded: tailnetFolded, parseTailnet: parseTailnet, currentPeer: currentPeer, osGlyph: osGlyph,
   contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, hairline: hairline,
   omarchyDockModes: omarchyDockModes, OMARCHY_DOCK_CHOICES: OMARCHY_DOCK_CHOICES, omarchyDockMode: omarchyDockMode, omarchyDockBackgroundRestore: omarchyDockBackgroundRestore, omarchyPins: omarchyPins,
-  parsePluginEnabled: parsePluginEnabled, omarchyDockState: omarchyDockState, omarchyDockPlan: omarchyDockPlan,
+  parsePluginEnabled: parsePluginEnabled, hideDockOnSetup: hideDockOnSetup,
+  omarchyDockState: omarchyDockState, omarchyDockPlan: omarchyDockPlan,
   MINIMIZED_WORKSPACE: MINIMIZED_WORKSPACE, MINIMIZED_THUMBS: MINIMIZED_THUMBS,
   isMinimizedWorkspace: isMinimizedWorkspace, minimizedOrigin: minimizedOrigin, minimizedOriginTags: minimizedOriginTags,
   minimizedTooltip: minimizedTooltip, minimizedCardSize: minimizedCardSize, liveMinimized: liveMinimized,
@@ -2134,7 +2154,7 @@ if (typeof module !== "undefined") module.exports = {
   spaceIds: spaceIds, buildSections: buildSections, shelfItems: shelfItems, pinnedCount: pinnedCount, nextWindow: nextWindow,
   windowChoices: windowChoices, menuSectionChecks: menuSectionChecks, updateAttention: updateAttention, windowUrgency: windowUrgency,
   monitorArea: monitorArea, coversEdge: coversEdge, availablePositions: availablePositions, dockPosition: dockPosition, outputAwake: outputAwake, scratchpadOpen: scratchpadOpen,
-  outputPresent: outputPresent, previewOutputsAwake: previewOutputsAwake,
+  outputPresent: outputPresent, monitorLocked: monitorLocked, previewOutputsAwake: previewOutputsAwake,
   fitSize: fitSize, previewCaptures: previewCaptures,
   parseListing: parseListing, sameFolderRows: sameFolderRows,
   droppedPaths: droppedPaths, folderView: folderView, listCommand: listCommand, SHOWN_MAX: SHOWN_MAX, iconNames: iconNames, fileKind: fileKind, kindColorName: kindColorName, parseThemeColors: parseThemeColors, kindArt: kindArt, folderArt: folderArt, placeGlyph: placeGlyph, thumbKind: thumbKind, previewLayout: previewLayout, agentWindows: agentWindows,

@@ -34,10 +34,7 @@ Item {
   function duration(ms) { return Model.motionDuration(root.config.motion, ms, Style.reduceMotion) }
   // An external overlay may receive no lock updates through the shell API.
   // Cached lock indications can veto a capture, never authorize one.
-  readonly property bool sessionLocked: !!(shell && shell.sessionLocked) || Hyprland.monitors.values.some(function(m) {
-    var reasons = m && m.lastIpcObject && m.lastIpcObject.solitaryBlockedBy
-    return Array.isArray(reasons) && reasons.indexOf("LOCK") >= 0
-  })
+  readonly property bool sessionLocked: !!(shell && shell.sessionLocked) || Hyprland.monitors.values.some(Model.monitorLocked)
   // True while at least one real (non-FALLBACK) display is awake.
   readonly property bool displayAwake: {
     var screens = Quickshell.screens
@@ -177,9 +174,10 @@ Item {
     id: settings
     onLoadedChanged: if (loaded) {
       blurDebounce.restart()
+      // Only a preconfigured opt-in can delay the dock for setup.
+      root.dockSetupPending = Model.hideDockOnSetup(settings.revision, settings.saved)
       if (!root.config.onboardingSeen) {
-        root.hideOnSetup = settings.saved.onboardingHideDock === true
-        root.refreshOmarchyDock()
+        if (!root.dockSetupPending || !root.sessionLocked) root.refreshOmarchyDock()
         onboardingDelay.restart()
       }
     }
@@ -807,6 +805,15 @@ Item {
     else root.openMenu()
   }
 
+  // Hyprland dispatches this directly, even with omarchy.dock disabled.
+  // Users choose the keys in their own bindings.lua.
+  GlobalShortcut {
+    appid: "spacedock"
+    name: "apps"
+    description: root.t("settings.option.grid")
+    onPressed: appGrid.toggle()
+  }
+
   AppGridHost {
     id: appGrid
     dock: root
@@ -1261,8 +1268,8 @@ Item {
   }
 
   // ---- Omarchy's own dock ---------------------------------------------------
-  // Read before offering a choice and again after each operation. Only an
-  // explicit user action can start a write to Omarchy's shared configuration.
+  // First launch may hide a running dock once with explicit consent.
+  // Enabling or disabling the plugin always requires a user action.
   property string omarchyDockVisibility: ""
   property string omarchyDockBackground: ""
   property var omarchyDockPluginEnabled: null
@@ -1272,9 +1279,12 @@ Item {
   readonly property bool omarchyDockActive: omarchyDockReady && omarchyDockInfo.active
   readonly property string omarchyDockChoice: omarchyDockInfo.choice
   property var dockChange: null
-  // One-shot consent for users who provision Spacedock before enabling it.
-  // Never infer consent from a missing file or an older configuration.
-  property bool hideOnSetup: false
+  // Hold back our surfaces while the initial visibility change is in
+  // progress so the two docks do not flash on screen together.
+  property bool dockSetupPending: true
+  onDockChangeChanged: if (!dockChange) dockSetupPending = false
+  onSessionLockedChanged: if (!sessionLocked && settings.loaded && dockSetupPending && !omarchyDockBusy)
+    refreshOmarchyDock()
   property bool readingDock: false
   readonly property bool omarchyDockBusy: readingDock || !!dockChange
 
@@ -1298,17 +1308,24 @@ Item {
       root.readingDock = false
       var change = root.dockChange
       if (!change) {
-        var hide = root.hideOnSetup
-        root.hideOnSetup = false
-        if (hide && !root.sessionLocked && !root.onboardingDismissed && !root.config.onboardingSeen && root.omarchyDockActive)
+        if (!root.dockSetupPending || root.sessionLocked) return
+        if (!root.onboardingDismissed && root.omarchyDockActive
+            && Model.hideDockOnSetup(settings.revision, settings.value))
           root.setOmarchyDockMode("off", true)
+        else root.dockSetupPending = false
         return
       }
       if (change.checking) {
         change.checking = false
+        if (root.dockSetupPending && (root.sessionLocked || root.onboardingDismissed
+            || !Model.hideDockOnSetup(settings.revision, settings.value))) {
+          root.dockChange = null
+          return
+        }
         if (!ok || change.beforeVisibility !== root.omarchyDockVisibility
             || change.beforeBackground !== root.omarchyDockBackground
             || change.beforeEnabled !== root.omarchyDockPluginEnabled
+            || (change.beforeEnabled === false && root.omarchyDockPluginLoaded)
             || (change.welcome && !root.omarchyDockPluginLoaded)) {
           root.dockChange = null
           Quickshell.execDetached(["omarchy-notification-send", root.t("settings.dockFailed")])
@@ -1316,6 +1333,19 @@ Item {
         }
         root.saveDockPatch(change.prePatch, root.nextDockStep)
         return
+      }
+      // Restoring visibility while the old service still runs would put
+      // both docks back on screen. Check the service and its saved state.
+      if (change.confirmDisable && !change.failed) {
+        if (ok && root.omarchyDockPluginEnabled === false && !root.omarchyDockPluginLoaded
+            && change.beforeVisibility === root.omarchyDockVisibility
+            && change.beforeBackground === root.omarchyDockBackground) {
+          change.confirmDisable = false
+          change.verifying = false
+          root.nextDockStep()
+          return
+        }
+        change.failed = true
       }
       if (change.ensureActive && root.omarchyDockInfo.needsRestart && !change.retried) {
         change.retried = true
@@ -1353,7 +1383,7 @@ Item {
     if (root.omarchyDockBusy || !root.omarchyDockReady || Model.OMARCHY_DOCK_CHOICES.indexOf(target) < 0) return
     var info = root.omarchyDockInfo
     if (!info.known || root.omarchyDockPluginEnabled === null) return
-    if (target === info.choice && !info.needsRestart && !info.needsPluginEnable
+    if (target === info.choice && !info.needsRestart && !info.needsVisibility
         && !(target === "minimize" && root.omarchyDockBackground !== "none")) return
     var plan = Model.omarchyDockPlan(target, {
       visibility: root.omarchyDockVisibility,
@@ -1383,12 +1413,14 @@ Item {
   function nextDockStep() {
     var change = root.dockChange
     if (!change) return
-    if (change.failed || !change.steps.length) {
+    if (change.failed || !change.steps.length || change.confirmDisable) {
       change.verifying = true
       root.refreshOmarchyDock()
       return
     }
-    dockWrite.submit(["/usr/bin/timeout", "-k", "1", "8"].concat(change.steps.shift()))
+    var command = change.steps.shift()
+    change.confirmDisable = command[1] === "plugin" && command[2] === "disable" && change.steps.length > 0
+    dockWrite.submit(["/usr/bin/timeout", "-k", "1", "8"].concat(command))
   }
 
   // Omarchy's plugin and dock commands use different writers for shell.json.
@@ -1407,8 +1439,8 @@ Item {
 
   property bool onboardingDismissed: false
   property bool onboardingReady: false
-  readonly property bool onboardingHidden: root.config.onboardingAutoHid && omarchyDockPluginEnabled === true
-    && omarchyDockVisibility === "off"
+  readonly property bool onboardingHidden: omarchyDockPluginEnabled === true
+    && omarchyDockPluginLoaded === true && omarchyDockVisibility === "off"
   // Latch the monitor where onboarding first appears so focus shifts across
   // displays never teleport the popover; only re-pick if that display leaves.
   property string onboardingScreen: ""
@@ -1433,6 +1465,7 @@ Item {
     root.onboardingScreen = ""
   }
   readonly property bool onboardingVisible: settings.loaded
+    && !dockSetupPending
     && onboardingReady
     && !root.config.onboardingSeen
     && !onboardingDismissed
@@ -1553,7 +1586,7 @@ Item {
 
   Variants {
     id: docks
-    model: settings.loaded ? Quickshell.screens : []
+    model: settings.loaded && !root.dockSetupPending ? Quickshell.screens : []
     delegate: Component {
       DockWindow {
         required property var modelData

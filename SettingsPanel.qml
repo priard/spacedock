@@ -262,6 +262,7 @@ PanelWindow {
           name: "behavior"
           ChoiceRow {
             option: "position"
+            equalWidths: true
             label: panel.t("settings.position")
             hint: panel.dock.barEdge ? panel.t("settings.positionHint") : ""
             options: panel.dock.positions
@@ -269,18 +270,21 @@ PanelWindow {
           }
           ChoiceRow {
             option: "autohide"
+            equalWidths: true
             label: panel.t("settings.autohide")
             hint: panel.t("settings.autohideHint")
             options: ["off", "smart", "always"]
           }
           ChoiceRow {
             option: "menuButton"
+            equalWidths: true
             label: panel.t("settings.menuButton")
             hint: panel.t("settings.menuButtonHint")
             options: ["menu", "grid", "hidden"]
           }
           ChoiceRow {
             option: "motion"
+            equalWidths: true
             label: panel.t("settings.motion")
             hint: panel.t("settings.motionHint")
             options: ["theme", "reduced", "off"]
@@ -292,15 +296,42 @@ PanelWindow {
             onClicked: panel.dock.refreshOmarchyDock()
           }
           ChoiceRow {
+            equalWidths: true
             visible: panel.dock.omarchyDockReady && panel.dock.omarchyDockInfo.known
             enabled: !panel.dock.omarchyDockBusy && panel.dock.omarchyDockPluginEnabled !== null
             opacity: enabled ? 1 : 0.55
             label: panel.t("settings.omarchyDock")
-            hint: panel.dock.omarchyDockInfo.needsRestart ? panel.t("settings.dockUnavailable") : panel.t("settings.omarchyDockHint." + (panel.dock.omarchyDockChoice || "off"))
+            actionLabel: panel.dock.omarchyDockInfo.needsVisibility ? panel.t("settings.enableMinimize") : ""
+            onActionClicked: panel.dock.setOmarchyDockMode("minimize")
+            hint: panel.dock.omarchyDockInfo.needsRestart ? panel.t("settings.dockUnavailable")
+              : panel.dock.omarchyDockInfo.needsVisibility ? panel.t("settings.minimizeUnavailable")
+              : panel.t("settings.omarchyDockHint." + (panel.dock.omarchyDockChoice || "off"))
             options: panel.dock.omarchyDockPluginEnabled !== null ? Model.OMARCHY_DOCK_CHOICES : ["off", "on"]
             value: panel.dock.omarchyDockChoice
             optionText: function(v) { return panel.t("settings.omarchyDock." + v) }
             onPicked: function(v) { panel.dock.setOmarchyDockMode(v) }
+          }
+          Column {
+            spacing: Style.spacing.sm
+            Row {
+              spacing: Style.spacing.xxl
+              Text {
+                textFormat: Text.PlainText
+                text: panel.t("settings.launcherShortcuts")
+                color: panel.text
+                font.pixelSize: panel.fontSize
+              }
+              ActionLink {
+                objectName: "copyLauncherShortcuts"
+                text: panel.t(copied.running ? "settings.shortcutsCopied" : "settings.copyShortcuts")
+                onClicked: {
+                  Quickshell.clipboardText = 'o.rebind("SUPER + ALT + SPACE", "Spacedock apps", hl.dsp.global("spacedock:apps"))'
+                  copied.restart()
+                }
+                Timer { id: copied; interval: 2200 }
+              }
+            }
+            Hint { text: panel.t("settings.launcherShortcutsHint") }
           }
         }
 
@@ -484,12 +515,17 @@ PanelWindow {
 
   // ---- building blocks
 
-  component AboutLink: Text {
-    id: link
+  component AboutLink: ActionLink {
     required property string label
     required property string url
+    text: label + " ↗"
+    onClicked: Quickshell.execDetached(["xdg-open", url])
+  }
+
+  component ActionLink: Text {
+    id: link
+    signal clicked()
     textFormat: Text.PlainText
-    text: link.label + " ↗"
     color: Commons.Color.accent
     font.pixelSize: panel.fontSize
     font.underline: linkMouse.containsMouse
@@ -498,7 +534,7 @@ PanelWindow {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: Quickshell.execDetached(["xdg-open", link.url])
+      onClicked: link.clicked()
     }
   }
 
@@ -551,9 +587,13 @@ PanelWindow {
     }
   }
 
-  // A title, a hint at full width, then the options as buttons from the left.
+  // Match the widest option in each Behavior row. Other pages can have
+  // arbitrary numbers of options, including names from installed icon sets.
   component ChoiceRow: Column {
     id: choice
+    property bool equalWidths: false
+    property string actionLabel: ""
+    signal actionClicked()
     property string option: ""
     property string label
     property string hint
@@ -563,16 +603,28 @@ PanelWindow {
     signal picked(var value)
     width: column.width
     spacing: Style.spacing.sm
-    Text { textFormat: Text.PlainText; text: choice.label; color: panel.text; font.pixelSize: panel.fontSize }
+    Row {
+      spacing: Style.spacing.xxl
+      Text { textFormat: Text.PlainText; text: choice.label; color: panel.text; font.pixelSize: panel.fontSize }
+      ActionLink {
+        visible: choice.actionLabel !== ""
+        text: choice.actionLabel
+        onClicked: choice.actionClicked()
+      }
+    }
     Hint { visible: choice.hint !== ""; text: choice.hint }
     Flow {
+      id: choices
       width: parent.width
-      spacing: Style.spacing.sm
+      spacing: choice.equalWidths ? Style.spacing.md : Style.spacing.sm
       topPadding: Style.spacing.xs
+      readonly property int cellWidth: choice.equalWidths
+        ? Math.ceil(children.reduce((widest, item) => Math.max(widest, item.implicitWidth), 0)) : 0
       Repeater {
         model: choice.options
         delegate: Button {
           required property var modelData
+          width: choice.equalWidths ? choices.cellWidth : implicitWidth
           label: choice.optionText ? choice.optionText(modelData) : panel.t("settings.option." + modelData)
           selected: choice.value === modelData
           onClicked: choice.option ? panel.dock.setOption(choice.option, modelData) : choice.picked(modelData)
@@ -754,7 +806,7 @@ PanelWindow {
     property bool selected: false
     property bool compact: false
     signal clicked()
-    width: buttonText.implicitWidth + (compact ? Style.spacing.sm : Style.spacing.xl) * 2
+    implicitWidth: buttonText.implicitWidth + (compact ? Style.spacing.sm : Style.spacing.xl) * 2
     height: Math.round(panel.fontSize * 2)
     radius: Model.corner(Style.cornerRadius, 6)
     color: button.selected ? Style.selectedAccentFill : buttonMouse.containsMouse ? Style.hoverFill : Util.alpha(panel.text, 0.06)

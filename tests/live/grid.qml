@@ -107,13 +107,18 @@ ShellRoot {
       }
       if (step === 0) {
         if (Quickshell.screens.length !== 1) return
-        host.toggle()
+        // Sway has no Hyprland shortcut protocol. Invoke the registered
+        // handler directly, without generating input or using omarchy.dock.
+        const shortcut = dock.data.find(i => i.appid === "spacedock" && i.name === "apps")
+        shortcut.onPressed()
+        shortcut.onReleased()
         step++
         return
       }
       const grid = host.children.find(c => c instanceof Loader && c.item?.setFilter)?.item
       if (!grid) return
       if (step === 1) {
+        if (!grid.opened) throw Error("launcher shortcut did not open the grid")
         harness.checkDrag(grid)
         host.dock = actions
         // Even a throwing drop or cleanup must let AppGrid.close() finish.

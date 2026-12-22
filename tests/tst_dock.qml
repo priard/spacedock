@@ -33,6 +33,7 @@ Item {
     property bool displayAwake: true
     property bool sessionLocked: false
     property bool settingsOpen: false
+    property string settingsPage: "appearance"
     property bool onboardingVisible: false
     property string onboardingScreen: ""
     readonly property bool onboardingHidden: config.onboardingAutoHid
@@ -1974,9 +1975,8 @@ Item {
 
     function test_onboarding() {
       try {
-        // Variant 1: Omarchy dock auto-hidden on first run -> speech bubble with
-        // beak aimed at the launcher icon, launcher mini-icon in header, and
-        // one-click Restore Omarchy dock action.
+        // Variant 1: Omarchy dock auto-hidden on first run. The bubble
+        // points to the launcher and offers to restore the Omarchy dock.
         fake.config = fake.normalize(Object.assign({}, fake.defaults, { onboardingAutoHid: true }))
         fake.omarchyDockActive = false
         fake.onboardingVisible = true
@@ -1988,11 +1988,13 @@ Item {
         var secondary = findChild(card, "onboardingSecondary")
         var body = findChild(card, "onboardingBody")
         var beak = findChild(card, "onboardingBeak")
-        var badge = findChild(card, "onboardingLauncherIcon")
+        var title = findChild(card, "onboardingTitle")
         compare(primary.label, "onboarding.disable")
         compare(secondary.label, "onboarding.restoreDock")
         verify(body.text.includes("onboarding.autoHidBody") && body.text.includes("onboarding.disableHint"))
-        verify(beak.visible && badge.visible)
+        verify(body.text.includes("onboarding.settingsBody") && body.text.includes("onboarding.restoreHint"))
+        verify(beak.visible)
+        compare(title.mapToItem(card, 0, 0).x, body.mapToItem(card, 0, 0).x)
         mouseClick(findChild(card, "onboardingDetails"))
         verify(body.text.includes("onboarding.privacy") && body.text.includes("onboarding.settingsBody"))
         mouseClick(findChild(card, "onboardingDetails"))
@@ -2029,8 +2031,7 @@ Item {
         compare(fake.lastAction, "dismiss;")
         waitUntil(() => !findChild(w, "spacedockOnboarding"))
 
-        // Variant 3: Omarchy dock already off + hidden apps button -> omits
-        // launcher icon and mention; primary button opens Settings.
+        // Variant 3: The settings tip omits the hidden apps button.
         fake.config = fake.normalize(Object.assign({}, fake.defaults, { menuButton: "hidden" }))
         fake.omarchyDockActive = false
         fake.onboardingVisible = true
@@ -2038,9 +2039,9 @@ Item {
         fake.lastAction = ""
         waitUntil(() => !!findChild(w, "spacedockOnboarding"))
         card = findChild(w, "spacedockOnboarding")
-        verify(!findChild(card, "onboardingLauncherIcon").visible)
+        compare(findChild(card, "onboardingTitle").text, "onboarding.settingsTitle")
         verify(!findChild(card, "onboardingDetails").visible)
-        compare(findChild(card, "onboardingBody").text, "onboarding.settingsBodyNoButton")
+        compare(findChild(card, "onboardingBody").text, "onboarding.settingsBodyNoButton\nonboarding.terminal")
         compare(findChild(card, "onboardingPrimary").label, "onboarding.openSettings")
         compare(findChild(card, "onboardingSecondary").label, "onboarding.gotIt")
         verify(Math.abs(card.x - Math.round(w.bodyStart)) <= 2)
@@ -2055,6 +2056,7 @@ Item {
         primary.clicked()
         compare(fake.lastAction, "dismiss;")
         verify(fake.settingsOpen)
+        compare(fake.settingsPage, "behavior")
         waitUntil(() => !findChild(w, "spacedockOnboarding"))
 
         // Opening Settings hides onboarding in isolation (without another screen set).

@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import Quickshell.Hyprland
+import "Model.js" as Model
 
 Item {
   component Output: QtObject {
@@ -17,6 +18,13 @@ Item {
   Output { id: a; name: "DP-1" }
   Output { id: b; name: "DP-2" }
   Output { id: replacement; name: "DP-2" }
+  // Quickshell exposes nested IPC arrays as Qt sequences, unlike JSON.parse.
+  Output {
+    id: qtOutput
+    name: "DP-2"
+    property list<var> blockers: ["WINDOWED", "CANDIDATE"]
+    lastIpcObject: ({ solitaryBlockedBy: blockers, dpmsStatus: true })
+  }
   Item { id: section; property int ws: 2 }
   QtObject {
     id: panel
@@ -149,6 +157,33 @@ Item {
       reply(true, true, 0, ["LOCK"])
       pending()
       reply(true, true, 0, ["WORKSPACE"])
+      pending()
+      reply(true, true)
+      waitUntil(() => Hyprland.streams === 4)
+      preview.section = null
+      waitUntil(() => Hyprland.streams === 0)
+    }
+
+    function test_qt_monitor_reports() {
+      Quickshell.screens = [a, qtOutput]
+      Hyprland.monitors = { values: [a, qtOutput] }
+      show(2, qtOutput)
+      verify(preview.readyToCheck)
+      pending()
+      reply(true, true)
+      waitUntil(() => Hyprland.streams === 4)
+
+      qtOutput.blockers = ["WINDOWED", "LOCK"]
+      verify(!preview.readyToCheck)
+      waitUntil(() => Hyprland.streams === 0)
+      verify(Model.monitorLocked(qtOutput))
+      for (const reasons of [["WORKSPACE"], [123]]) {
+        qtOutput.blockers = reasons
+        verify(!Model.monitorLocked(qtOutput))
+        verify(!preview.readyToCheck)
+      }
+
+      qtOutput.blockers = []
       pending()
       reply(true, true)
       waitUntil(() => Hyprland.streams === 4)
