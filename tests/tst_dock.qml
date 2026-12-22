@@ -768,6 +768,82 @@ Item {
       w.gridEnd()
     }
 
+    function test_dividerSpacing_data() {
+      const cases = []
+      for (const density of ["relaxed", "compact", "dense"])
+        for (const edge of ["bottom", "left"]) cases.push({tag:density + "-" + edge, density, edge})
+      return cases
+    }
+
+    function test_dividerSpacing(data) {
+      // Let the previous drag finish folding before opening these rows.
+      waitUntil(() => w.heldSlotSize === 0)
+      const windows = [1, 2, 3, 4].map(n => ({ key:"app", address:"0xa" + n }))
+      w.screenWidth = 1800
+      w.screenHeight = 1800
+      w.width = Qt.binding(() => w.vertical ? w.implicitWidth : w.screenWidth)
+      fake.config = fake.normalize(Object.assign({}, fake.defaults, {density:data.density, position:data.edge,
+        collapse:true, collapseSingle:true, shelfCollapse:true, tailnetFold:"folded"}))
+      fake.pins = {shelf:["x","y"], "1":["a"], "5":["b"]}
+      fake.shelf = Model.shelfItems(fake.pins, [], 1)
+      function start(item) { return w.along(item.mapToItem(w, 0, 0)) }
+      function end(item) { return w.along(item.mapToItem(w, item.width, item.height)) }
+      function app(parent, key) { return child(parent, i => i instanceof AppIcon && i.key === key) }
+      function card(group, index) {
+        const tile = child(group, i => i.key === windows[index].address)
+        return child(tile, i => i instanceof Rectangle && i.clip).parent
+      }
+      try {
+        for (const n of [1, 2, 3, 4]) {
+          fake.minimizedWindows = windows.slice(0, n)
+          if (n === 4) w.openItems = ["shelf", "5", "minimized"]
+          waitUntil(() => w.lengthOf(body) === w.fit.width && w.fitInput.available === 1800)
+          const gap = w.fit.gap
+          const shelf = child(w, i => i.dropKey === "shelf")
+          const last = w.workspaceDrag.sections.itemAt(4)
+          for (const group of [shelf, last]) {
+            const stack = child(group, i => i instanceof IconStack)
+            if (n === 4) {
+              const icon = app(group, group === shelf ? "y" : "b")
+              compare(end(group) - end(icon), 0)
+            } else {
+              const icons = stack.children.filter(i => i instanceof SmoothIcon)
+              compare(start(icons[0]) - start(stack), w.iconInset)
+              compare(end(group) - end(icons[icons.length - 1]), w.iconInset)
+            }
+          }
+          const first = w.workspaceDrag.sections.itemAt(0)
+          const split = child(first, i => i.line !== undefined && i.visible)
+          compare(start(split) - end(app(first, "a")), gap)
+          compare(start(app(first, "w")) - end(split), gap)
+
+          // Measure the transformed cards between the painted strokes.
+          const cards = child(w, i => i instanceof MinimizedGroup)
+          const lead = child(cards.parent, i => i.line !== undefined)
+          const strip = w.appsAnchor.parent
+          const tail = strip.children.filter(i => i.visible && w.lengthOf(i) === 1).pop().children[0]
+          const clearance = gap + w.iconInset + (w.vertical ? 0 : 3)
+          compare(cards.collapsed, n === 3)
+          fuzzyCompare(start(card(cards, 0)) - end(lead), clearance, 0.001)
+          fuzzyCompare(start(tail) - end(card(cards, n - 1)), clearance, 0.001)
+          w.devicePixelRatio = 1.5
+          for (const stroke of [split, lead, tail]) {
+            const pixel = start(stroke) * w.devicePixelRatio
+            verify(Math.abs(pixel - Math.round(pixel)) < 0.001)
+          }
+          w.devicePixelRatio = 1
+        }
+      } finally {
+        w.devicePixelRatio = 1
+        fake.minimizedWindows = []
+        waitUntil(() => !child(w, i => i instanceof MinimizedGroup))
+        fake.config = fake.normalize(fake.defaults)
+        w.width = 1800
+        w.screenWidth = 0
+        w.screenHeight = 480
+      }
+    }
+
     function test_foldedArtwork() {
       fake.config = fake.normalize(Object.assign({}, fake.defaults, {collapse:true, shelfCollapse:true}))
       fake.pins = {"2":["a","b","c","d","e"], shelf:["u","v","x","y","z"]}
@@ -780,12 +856,18 @@ Item {
         compare(icons.length, 3)
         compare(icons.map(i => i.ownerKey), fake.pins[key].slice(0, 3))
         compare(stack.width, group.stackWidth)
+        compare((centre(icons[0]).y + centre(icons[2]).y) / 2, centre(stack).y - w.iconOffset)
         for (var icon of icons) {
           compare(icon.opacity, 1)
           verify(icon.width >= 0.8 * w.iconSize)
           verify(icon.x >= 0 && icon.x + icon.width <= stack.width)
           verify(icon.y >= 0 && icon.y + icon.height <= stack.height)
         }
+        // An agent can start working after the stack has already folded.
+        stack.agentState = "working"
+        var badge = child(stack, i => i instanceof AgentBadge)
+        verify(!!badge && badge.width > 0)
+        compare(badge.mapToItem(stack, badge.width, 0).x + badge.pulseMargin, stack.width)
       }
     }
 
@@ -1325,6 +1407,93 @@ Item {
       }
     }
 
+    Component {
+      id: testIcon
+      SmoothIcon { width: 40; height: 40; metrics: w.iconMetrics }
+    }
+
+    function test_opticalFit() {
+      function square(x, y, side) {
+        return "data:image/svg+xml;utf8," + encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect x="' + x +
+          '" y="' + y + '" width="' + side + '" height="' + side + '"/></svg>')
+      }
+      const full = square(0, 0, 40)
+      const icon = createTemporaryObject(testIcon, body.parent, {source: full})
+      waitUntil(() => !!icon.frontFit)
+      const first = icon.frontFit
+      verify(first.scale < 1)
+      const rev = w.iconMetrics.revision
+      const other = createTemporaryObject(testIcon, body.parent, {source: full, width: 24, height: 24})
+      waitUntil(() => !!other.frontFit)
+      compare(w.iconMetrics.revision, rev)
+      compare(other.frontFit.scale, first.scale)
+
+      // Replacing an icon with an off-centre padded copy keeps the visible
+      // square in the same place at the same size, including after a refit.
+      icon.source = square(2, 6, 28)
+      waitUntil(() => !!icon.frontFit && icon.frontFit.scale > 1)
+      for (const size of [40, 64]) {
+        icon.width = icon.height = size
+        const art = child(icon, item => item instanceof Image && item.visible)
+        waitUntil(() => art.status === Image.Ready && !!art.fit)
+        const middle = art.mapToItem(icon, size * 0.4, size * 0.5)
+        fuzzyCompare(middle.x, size / 2, 0.05)
+        fuzzyCompare(middle.y, size / 2, 0.05)
+        fuzzyCompare(art.scale * size * 0.7, first.scale * size, 0.05)
+      }
+      compare(w.iconMetrics.pending.size, 0)
+    }
+
+    function checkIndicatorGap(app) {
+      const art = child(app, i => i instanceof SmoothIcon)
+      const mark = child(app, i => i.bar !== undefined)
+      const start = w.across(mark.mapToItem(app, 0, 0))
+      const end = w.across(mark.mapToItem(app, mark.width, mark.height))
+      const gap = w.leading ? w.across(art) - end : start - w.across(art) - art.width
+      verify(gap >= 2, "Icon to indicator gap: " + gap)
+      verify(start > 0 && end < w.slotSize)
+      compare(art.width, w.iconSize)
+      compare(art.height, w.iconSize)
+      verify(w.across(art) >= 0 && w.across(art) + art.width <= w.slotSize)
+    }
+
+    function test_windowIndicators() {
+      function focus(address) {
+        fake.windows = ["a", "other", "b"].map(id => ({
+          key: "x", ws: id === "other" ? 2 : 1, address: id, focused: id === address
+        }))
+        fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+      }
+      focus("a")
+      checkGeometry()
+      const section = child(w, i => i instanceof AppIcon && i.key === "x" && i.ws === 1)
+      const shelf = child(w, i => i instanceof AppIcon && i.key === "x" && i.ws === -1)
+      checkIndicatorGap(section)
+      checkIndicatorGap(shelf)
+      const first = child(section, i => i.bar === true)
+      const second = child(section, i => i.bar === false)
+      compare(first.index, 0)
+      compare(second.index, 1)
+      compare(first.width, 10)
+      compare(second.width, w.spacing.dot)
+
+      fake.animates = true
+      focus("b")
+      verify(!first.bar && second.bar)
+      compare(child(shelf, i => i.bar === true).index, 1)
+      // The same two marks animate from their previous lengths.
+      compare(first.width, 10)
+      compare(second.width, w.spacing.dot)
+      waitUntil(() => first.width === w.spacing.dot && second.width === 10)
+      verify(first.x < second.x)
+
+      fake.animates = false
+      focus("other")
+      verify(!child(section, i => i.bar === true) && !child(shelf, i => i.bar === true))
+      compare(second.width, w.spacing.dot)
+    }
+
     function test_appearance_data() {
       return [{tag:"compact", density:"compact", pitch:48, gap:2}, {tag:"dense", density:"dense", pitch:44, gap:1}]
     }
@@ -1342,10 +1511,7 @@ Item {
       compare(body.height, data.pitch + 2 * data.gap)
       compare(w.exclusiveZone, body.height + w.edgeGap)
       var app = child(w, i => i instanceof AppIcon && i.key === "w")
-      var art = child(app, i => i instanceof SmoothIcon)
-      var mark = child(app, i => i.bar !== undefined)
-      var top = mark.mapToItem(app, 0, 0).y
-      verify(top >= art.y + art.height && top + mark.height < app.height)
+      checkIndicatorGap(app)
       compare(body.border.width, 0)
       var sec = w.workspaceDrag.sections.itemAt(0)
       compare(w.blurRegion.card, sec.highlight)
@@ -1388,6 +1554,10 @@ Item {
       for (var width of [1800, 1100, 940, 720, 580, 400, 240, 160, 90, 32, 800]) {
         w.width = width
         checkGeometry()
+        if (width === 720) {
+          compare(w.iconInset, 4)
+          checkIndicatorGap(child(w, i => i instanceof AppIcon && i.key === "w"))
+        }
       }
       var sec = w.workspaceDrag.sections.itemAt(1)
       w.openItem(sec)
@@ -1708,6 +1878,14 @@ Item {
         compare(w.along(body), Math.round((1800 - w.fit.width) / 2))
         const section = w.workspaceDrag.sections.itemAt(0)
         const next = w.workspaceDrag.sections.itemAt(1)
+        const running = child(section, i => i instanceof AppIcon && i.key === "w")
+        checkIndicatorGap(running)
+        const axis = w.across(centre(child(running, i => i instanceof SmoothIcon)))
+        for (const type of [FolderIcon, TrashIcon, TailnetGroup]) {
+          const item = child(w, i => i instanceof type)
+          const art = child(item, i => i instanceof SmoothIcon && i.visible)
+          compare(w.across(centre(art)), axis)
+        }
         const a = child(section, i => i instanceof AppIcon && i.key === "a")
         const b = child(section, i => i instanceof AppIcon && i.key === "b")
         compare(w.along(centre(b)) - w.along(centre(a)), w.slotSize + w.iconGap)
@@ -1769,12 +1947,19 @@ Item {
           { key:"editor", address:"0xa1", size:[1200, 800], title:"Draft" },
           { key:"foot", address:"0xa2", size:[800, 1200], title:"Terminal" }
         ]
-        waitUntil(() => w.fit.minimized === 2 && w.lengthOf(body) === w.fit.width)
+        waitUntil(() => w.fit.rows.minimized.count === 2 && w.lengthOf(body) === w.fit.width)
         const cards = child(w, i => i instanceof MinimizedGroup)
         const draft = child(cards, i => i.key === "0xa1")
         const terminal = child(cards, i => i.key === "0xa2")
         compare(w.along(centre(terminal)) - w.along(centre(draft)), w.slotSize + w.iconGap)
         compare(w.across(centre(terminal)), w.across(centre(draft)))
+        verify(!cards.collapsed && draft.enabled && terminal.enabled)
+        fake.minimizedWindows = fake.minimizedWindows.concat([{ key:"editor", address:"0xa3", title:"Notes" }])
+        waitUntil(() => cards.collapsed && cards.visibleCount === 3 && w.lengthOf(body) === w.fit.width)
+        compare(cards.rowLength, Fit.stackWidth(w.fit, 3))
+        compare(w.along(centre(terminal)) - w.along(centre(draft)), Fit.stackStep(Fit.stackSize(w.iconSize)))
+        compare(w.across(centre(terminal)) - w.across(centre(draft)), w.inward * cards.rise)
+        verify(!draft.enabled && !terminal.enabled)
         fake.minimizedWindows = []
         waitUntil(() => !child(w, i => i instanceof MinimizedGroup))
         if (side) w.screenHeight = 300
@@ -1861,6 +2046,99 @@ Item {
       }
     }
 
+    function test_minimizedStack() {
+      const windows = Array.from({length: 5}, (_, i) => ({
+        key: "editor", address: "0xb" + i, title: "Doc " + i, toplevel: {}
+      }))
+      try {
+        w.width = 1100
+        fake.config = fake.normalize({ folders: [], tailnet: false, shelf: false })
+        fake.driveFolders = []
+        fake.pins = {}
+        fake.minimizedWindows = windows
+        checkGeometry()
+        const group = child(w, i => i instanceof MinimizedGroup)
+        const first = child(group, i => i.key === "0xb0")
+        const last = child(group, i => i.key === "0xb4")
+        verify(group.collapsed && !last.visible && !first.enabled)
+        compare(group.visibleCount, 3)
+        const start = group.mapToItem(w, 0, 0).x
+        const left = body.start
+        fake.animates = true
+        mouseMove(group, group.width / 2, group.height / 2)
+        waitUntil(() => !group.collapsed && group.unfold > 0 && group.unfold < 1, 1200)
+        verify(!first.enabled && !last.enabled)
+        waitUntil(() => group.unfold === 1 && last.enabled)
+        checkGeometry()
+        compare(group.visibleCount, windows.length)
+        compare(w.anchorItem, group.parent)
+        compare(group.mapToItem(w, 0, 0).x, start)
+        compare(centre(last).x - centre(first).x, 4 * (w.slotSize + w.iconGap))
+        mouseMove(last, last.width / 2, last.height / 2)
+        waitUntil(() => w.hovered === last)
+        compare(w.hoveredName, "editor — Doc 4")
+        mouseMove(w, 0, 0)
+        waitUntil(() => {
+          verify(Math.abs(body.start - left) <= 1, "dock shifted while folding: " + (body.start - left))
+          return group.collapsed && group.unfold === 0 && w.centring === 1
+        })
+        checkGeometry()
+        verify(!last.visible && !w.hovered)
+
+        // Removing the front card promotes another window without a second
+        // stack or a stale tile. Two remaining windows open on their own.
+        fake.minimizedWindows = windows.slice(1)
+        waitUntil(() => group.slotCount === 4 && group.visibleCount === 3)
+        verify(child(group, i => i.key === "0xb3").visible)
+        fake.minimizedWindows = windows.slice(3)
+        waitUntil(() => group.slotCount === 2 && !group.collapsed && last.enabled)
+        checkGeometry()
+      } finally {
+        mouseMove(w, 0, 0)
+        fake.animates = false
+        fake.minimizedWindows = []
+        waitUntil(() => !child(w, i => i instanceof MinimizedGroup))
+      }
+    }
+
+    property list<string> originTags: ["omarchy-titlebar*", "omarchy-minimized-from-5"]
+    function test_minimizedPin() {
+      Hyprland.monitors = {values: [{ name:"test", activeWorkspace:{id:2} }]}
+      const handle = {}
+      const tags = Model.ipcList(originTags)
+      const win = { key:"music", address:"0xab", toplevel:handle, originWs:Model.minimizedOrigin(tags) }
+      try {
+        compare(win.originWs, 5)
+        fake.activeWs = 2
+        fake.pins = {"5":["music"]}
+        fake.minimizedWindows = [win]
+        checkGeometry()
+        const pin = child(w, i => i instanceof AppIcon && i.key === "music" && i.ws === 5)
+        verify(pin.item.pinned && pin.minimized)
+        const mark = child(pin, i => i.hollow === true)
+        verify(mark && mark.border.width > 0 && mark.color.a === 0)
+        w.openMenu(pin, pin.item, pin.ws)
+        const back = w.menuEntries.find(e => e.text === "menu.restoreToSpace")
+        verify(!!back)
+        back.run()
+        compare(fake.lastAction, "restore:5/0xab")
+        w.closeMenu()
+        const tile = child(w, i => i.key === win.address)
+        w.openMinimizedMenu(tile, win)
+        w.menuEntries[0].run()
+        compare(fake.lastAction, "restore:2/0xab")
+        fake.minimizedWindows = []
+        fake.windows = [{ key:"music", address:win.address, toplevel:handle, ws:2, focused:true }]
+        checkGeometry()
+        verify(!pin.minimized && pin.item.pinned && !child(pin, i => i.hollow === true))
+        const here = child(w, i => i instanceof AppIcon && i.key === "music" && i.ws === 2)
+        verify(!here.item.pinned && here.focused && !!child(here, i => i.bar === true))
+      } finally {
+        fake.minimizedWindows = []
+        w.closeMenu()
+      }
+    }
+
     function test_minimized() {
       var here = { name: "test", x: 0, y: 0, width: 1800, height: 1080, scale: 1,
         activeWorkspace: { id: 1 }, lastIpcObject: { solitaryBlockedBy: [], dpmsStatus: true } }
@@ -1878,7 +2156,7 @@ Item {
         waitUntil(() => !!child(w, i => i instanceof MinimizedGroup))
         var group = child(w, i => i instanceof MinimizedGroup)
         verify(group.visible && group.visibleCount === 2)
-        compare(w.fit.minimized, 2)
+        compare(w.fit.rows.minimized.count, 2)
         waitUntil(() => Math.round(body.width) === w.fit.width)
 
         // Context menu for m1 (originWs 3 != monitorWs 1): Restore here, Restore to workspace 3, Close.
@@ -1931,7 +2209,7 @@ Item {
         w.width = 180
         verify(w.fit.overflow)
         var hiddenMin = Fit.hidden(w.fit.source, w.fit).filter(e => e.kind === "minimized")
-        compare(hiddenMin.length + w.fit.minimized, 2)
+        compare(hiddenMin.length + w.fit.rows.minimized.count, 2)
         if (hiddenMin.length) {
           w.toggleOverflow()
           verify(w.overflowOpen)

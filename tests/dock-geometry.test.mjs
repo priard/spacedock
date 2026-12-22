@@ -78,7 +78,7 @@ test("Qt Quick lays out the dock within the plan", t => {
     Util: "QtObject { function alpha(c, a) { return c } }"
   })
 
-  for (const name of ["DockWindow", "DockRow", "Section", "IconStack", "KeyedModel", "WorkspaceDrag", "DropGap",
+  for (const name of ["DockWindow", "DockRow", "Section", "IconStack", "IconMetrics", "KeyedModel", "WorkspaceDrag", "DropGap",
     "TailnetGroup", "MinimizedGroup", "AppIcon", "TrashIcon", "FolderIcon", "SmoothIcon", "Bounce", "AgentBadge", "FileThumb",
     "RoundedMask", "DockOverlay", "ContextMenu", "OverflowMenu", "FolderPopup", "QuickLook", "OnboardingPopup", "LatestProcess", "FolderListing", "Poof", "Preview"]) {
     // Layer-shell anchors and attached properties do not exist on an Item.

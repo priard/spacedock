@@ -101,7 +101,7 @@ test("Trash delays confirmation, closes stale menus, recovers and reports partia
   write("mocks/Style.qml", `pragma Singleton
 import QtQuick
 QtObject { property var spacing: ({ md: 4 }); property int cornerRadius: 4; property color hoverFill: "gray" }`)
-  write("SmoothIcon.qml", "import QtQuick\nItem { property string source }")
+  write("SmoothIcon.qml", "import QtQuick\nItem { property string source; property var metrics }")
   write("Model.js", read("Model.js"))
   write("TrashIcon.qml", read("TrashIcon.qml").replaceAll("import qs.Commons", 'import "mocks"'))
   let trashSrc = read("Trash.qml").replaceAll("import qs.Commons", 'import "mocks"').replace("function helper(action, seconds) {",

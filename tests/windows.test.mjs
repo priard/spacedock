@@ -304,14 +304,9 @@ test("minimized helpers parse Omarchy origin tags, sanitize tooltips, bound card
   assert.equal(M.minimizedTooltip("", "<b>Untrusted</b>\u202e\nTitle"), "<b>Untrusted</b> Title")
   assert.ok(M.minimizedTooltip("A".repeat(80), "B".repeat(200)).length <= 48 + 3 + 96)
 
-  const wide = M.minimizedCardSize([2400, 600], 36)
-  assert.equal(wide.width, 36)
-  assert.ok(wide.height >= 12 && wide.height <= 36)
-  const tall = M.minimizedCardSize([400, 1600], 36)
-  assert.equal(tall.height, 36)
-  assert.ok(tall.width >= 12 && tall.width < 36)
-  const def = M.minimizedCardSize(null, 36)
-  assert.equal(def.width, 36)
+  assert.deepEqual(M.minimizedCardSize(24), { width: 24, height: 15 })
+  assert.deepEqual(M.minimizedCardSize(36), { width: 36, height: 23 })
+  assert.deepEqual(M.minimizedCardSize(64), { width: 64, height: 40 })
 
   const handle = { title: "A" }
   const live = { address: "0x1", toplevel: handle }

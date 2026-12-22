@@ -68,6 +68,14 @@ ShellRoot {
     function checkStep() {
       if (step === 0) {
         if (icon.entries.length !== 3) return
+        const art = icon.children.find(item => item.children.some(c => c instanceof FileThumb))
+        const fan = art.children.filter(c => c instanceof FileThumb)
+        if (fan.length !== 3) throw Error("Missing folder stack")
+        for (const thumb of fan) {
+          const box = thumb.mapToItem(art, 0, 0, thumb.width, thumb.height)
+          if (box.x < 0 || box.y < 0 || box.x + box.width > art.width || box.y + box.height > art.height)
+            throw Error("Folder stack extends into the icon margin")
+        }
         frame.openFolderItem = icon
         if (!popup.loading || popup.entries.length || popup.total !== 31 || popup.view !== "grid")
           throw Error("The closed stack was activated as a popup")

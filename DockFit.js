@@ -7,17 +7,26 @@
 var STACK_MAX = 3
 function stackSize(size) { return Math.round(size * 0.82) }
 function stackStep(small) { return Math.round(small * 0.42) }
-function stackWidth(size, gap, count) {
-  var small = stackSize(size)
-  return count ? small + stackStep(small) * (Math.min(count, STACK_MAX) - 1) + gap : 0
+// A fan is one wide slot. Its outer icons keep the same inset as the
+// first and last icons of an open row, even when the dock is compressed.
+function stackWidth(p, count) {
+  var small = stackSize(p.size)
+  return count ? 2 * p.inset + small + stackStep(small) * (Math.min(count, STACK_MAX) - 1) : 0
+}
+
+// The label needs padding on both sides only when it stands alone.
+function sectionWidth(p, label, icons) {
+  return p.gap + label + Math.max(p.gap, icons)
 }
 
 // Compact already puts slots side by side. Extra compact also trims each
 // slot and the dock edges, leaving room below the icon for a running mark.
 function spacing(density, sm, md) {
+  // Two insets must fit a 4px mark, a 2px gap and a pixel at either edge.
+  md = Math.max(4, md)
   if (density === "dense")
     return { compact: true, gap: Math.max(1, Math.round(sm / 4)),
-             inset: Math.min(md, Math.max(4, Math.round(md * 2 / 3))), dot: 3 }
+             inset: Math.max(4, Math.round(md * 2 / 3)), dot: 3 }
   if (density === "compact")
     return { compact: true, gap: Math.max(1, Math.round(sm / 2)), inset: md, dot: 4 }
   return { compact: false, gap: sm, inset: md, dot: 4 }
@@ -25,7 +34,7 @@ function spacing(density, sm, md) {
 
 function rowWidth(p, count, pins) {
   if (!count) return 0
-  return count * p.slot + (count - 1) * p.iconGap + (pins > 0 && pins < count ? 1 + p.splitGap : 0)
+  return count * p.slot + (count - 1) * p.iconGap + (pins > 0 && pins < count ? p.splitWidth : 0)
 }
 
 // A stack can still be closing when its contents or a neighbouring row
@@ -34,10 +43,10 @@ function rowWidth(p, count, pins) {
 function animationFits(input, p) {
   if (p.level > 0) return false
   var width = p.width
-  for (var g of input.sections.concat([input.shelf, input.tailnet])) {
+  for (var g of input.sections.concat([input.shelf, input.tailnet, input.minimized])) {
     var r = p.rows[g.key]
     if (!r.folded || !r.count) continue
-    var stack = g.key === "tailnet" ? p.slot : stackWidth(p.size, input.sm, r.count)
+    var stack = g.key === "tailnet" ? p.slot : stackWidth(p, r.count)
     if (g.key === "shelf") stack = Math.max(stack, p.slot)
     width += Math.max(0, rowWidth(p, r.count, g.pins) - stack)
   }
@@ -53,8 +62,14 @@ function metrics(input, p, size, tightness) {
   // each side of the icon for hover and running indicators.
   p.iconGap = input.compact ? 0 : space(input.md, 0)
   p.gap = space(input.sm, 2)
+  // Round icons fill about 84% of their box. Window frames fill its full
+  // width, but already have spare height on a vertical dock.
+  p.cardPad = input.vertical ? 0 : space(Math.round(size * 0.08), 0)
   p.sectionGap = space(input.compact ? Math.min(input.sm, input.xs) : input.xs, 1)
-  p.splitGap = input.compact ? Math.min(input.sm, input.xs) : input.xs
+  // The row already contributes one icon gap before the pin divider.
+  // Centre the stroke in the combined space, including on wide-gap themes.
+  p.splitWidth = Math.max(1, 2 * p.gap + 1 - p.iconGap)
+  p.splitOffset = (p.splitWidth - 1 - p.iconGap) / 2
   p.font = Math.max(Math.round(12 * input.scale), Math.round(size * 0.36))
   p.moreWidth = p.slot
 }
@@ -76,7 +91,7 @@ function measure(input, p) {
   var shelf = p.rows.shelf, tailnet = p.rows.tailnet
   if (p.button) add(p.slot)
   if (p.button && shelf.count) add(1)
-  if (shelf.count) add(shelf.folded ? Math.max(p.slot, stackWidth(p.size, input.sm, shelf.count))
+  if (shelf.count) add(shelf.folded ? Math.max(p.slot, stackWidth(p, shelf.count))
                                   : rowWidth(p, shelf.count))
   if (p.button || shelf.count) add(1)
   input.sections.forEach(function(s) {
@@ -84,8 +99,8 @@ function measure(input, p) {
     if (!r.visible) return
     // Leave room for bold, multi-digit labels even at the icon floor.
     r.label = Math.max(Math.round(p.size * 0.45), Math.ceil(p.font * s.digits)) + p.gap
-    var icons = r.folded ? stackWidth(p.size, input.sm, r.count) : rowWidth(p, r.count, s.pins)
-    sections += (sections ? p.sectionGap : 0) + 2 * p.gap + r.label + icons
+    var icons = r.folded ? stackWidth(p, r.count) : rowWidth(p, r.count, s.pins)
+    sections += (sections ? p.sectionGap : 0) + sectionWidth(p, r.label, icons)
   })
   add(sections)
   extras(p.folders)
@@ -94,7 +109,11 @@ function measure(input, p) {
     add(tailnet.folded ? p.slot : rowWidth(p, tailnet.count))
   }
   extras(p.drives)
-  if (p.minimized) { add(1); add(rowWidth(p, p.minimized)) }
+  var minimized = p.rows.minimized
+  if (minimized.count) {
+    add(1)
+    add(2 * p.cardPad + (minimized.folded ? stackWidth(p, minimized.count) : rowWidth(p, minimized.count)))
+  }
   if (p.trash) { add(1); add(p.slot) }
   if (p.overflow) add(p.moreWidth)
   p.width = width
@@ -104,8 +123,8 @@ function measure(input, p) {
 function plan(input, prev) {
   var room = Math.max(0, input.available)
   var p = { rows: {}, button: input.button, folders: input.folders, drives: input.drives,
-            minimized: input.minimized || 0, trash: input.trash, overflow: false, level: 0 }
-  var groups = input.sections.concat([input.shelf, input.tailnet])
+            trash: input.trash, overflow: false, level: 0 }
+  var groups = input.sections.concat([input.shelf, input.tailnet, input.minimized])
   groups.forEach(function(g) {
     p.rows[g.key] = { count: g.count, folded: g.folded, visible: true }
   })
@@ -131,7 +150,7 @@ function plan(input, prev) {
   // Previously visited rows can fold again under pressure, in visit order.
   // Never trade the row being opened or the active one for an idle stack.
   var folds = groups.filter(function(g) {
-    return !g.active && g.key !== input.hot && !g.folded && g.count > (g.extra ? 1 : 0)
+    return !g.active && g.key !== input.hot && !g.folded && g.foldable !== false && g.count > (g.extra ? 1 : 0)
   }).sort(function(a, b) {
     return a.visit - b.visit || Number(!!a.running) - Number(!!b.running) || b.count - a.count
   })
@@ -161,7 +180,7 @@ function overflow(input, p, room, prev, margin) {
   p.source = input
   p.level = 4
   p.button = p.trash = false
-  p.folders = p.drives = p.minimized = 0
+  p.folders = p.drives = 0
   p.gap = Math.min(p.gap, Math.floor(room / 4))
   p.moreWidth = Math.min(p.slot, room - p.gap * 2)
   Object.keys(p.rows).forEach(function(k) {
@@ -197,7 +216,7 @@ function overflow(input, p, room, prev, margin) {
     var before = prev && prev.rows[s.key]
     tryFlag(p.rows[s.key], "visible", before && before.visible)
   })
-  var groups = sections.concat([input.shelf, input.tailnet]).sort(function(a, b) { return priority(b) - priority(a) })
+  var groups = sections.concat([input.shelf, input.tailnet, input.minimized]).sort(function(a, b) { return priority(b) - priority(a) })
   function keep(g, first) {
     var r = p.rows[g.key]
     if (!g.count || (!g.extra && !r.visible)) return
@@ -212,8 +231,10 @@ function overflow(input, p, room, prev, margin) {
   primary.forEach(function(g) { keep(g, false) })
   if (input.button) tryFlag(p, "button", prev && prev.button)
   if (input.trash) tryFlag(p, "trash", prev && prev.trash)
-  fill(p, "minimized", input.minimized || 0, prev && prev.minimized)
-  groups.forEach(function(g) { if (priority(g) < 3) keep(g, false) })
+  // An idle stack keeps its place after Trash. On hover it gets the same
+  // first pass as the active workspace, even if only one card fits.
+  if (priority(input.minimized) < 3) keep(input.minimized, false)
+  groups.forEach(function(g) { if (g !== input.minimized && priority(g) < 3) keep(g, false) })
   fill(p, "folders", input.folders, prev && prev.folders)
   fill(p, "drives", input.drives, prev && prev.drives)
   measure(input, p)
@@ -236,11 +257,12 @@ function hidden(input, p) {
   rest("folder", "", p.folders, input.folders)
   rest("device", "tailnet", p.rows.tailnet.count, input.tailnet.count)
   rest("drive", "", p.drives, input.drives)
-  rest("minimized", "minimized", p.minimized, input.minimized || 0)
+  rest("minimized", "minimized", p.rows.minimized.count, input.minimized.count)
   if (input.trash && !p.trash) out.push({ kind: "trash" })
   return out
 }
 
 if (typeof module !== "undefined") module.exports = {
-  spacing: spacing, plan: plan, hidden: hidden, rowWidth: rowWidth, stackWidth: stackWidth, animationFits: animationFits
+  spacing: spacing, plan: plan, hidden: hidden, rowWidth: rowWidth, stackWidth: stackWidth, sectionWidth: sectionWidth,
+  animationFits: animationFits
 }

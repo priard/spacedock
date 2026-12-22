@@ -64,8 +64,12 @@ Item {
     readonly property string art: group.dock.glyphSource("tailscale")
     // The icon set's Tailscale icon in the theme's colours, where the set has one.
     SmoothIcon {
+      id: markArt
       visible: markBox.art !== ""
       anchors.centerIn: parent
+      anchors.horizontalCenterOffset: group.dockWindow.iconOffsetX
+      anchors.verticalCenterOffset: group.dockWindow.iconOffsetY
+      metrics: group.dockWindow.iconMetrics
       width: group.dockWindow.iconSize
       height: width
       sourceSize: Qt.size(width * 2, height * 2)
@@ -76,7 +80,7 @@ Item {
       id: mark
       visible: markBox.art === ""
       readonly property int dot: Math.round(group.dockWindow.iconSize * 0.22)
-      anchors.centerIn: parent
+      anchors.centerIn: markArt
       columns: 3
       spacing: Math.round(group.dockWindow.iconSize * 0.1)
       scale: markMouse.containsMouse ? 1.15 : 1
@@ -138,7 +142,7 @@ Item {
     // As behind an app: the glow on hover and under a drop it takes.
     Loader {
       active: device.dropOk || (device.hovered && device.hoverStyle === "glow")
-      anchors.centerIn: parent
+      anchors.centerIn: deviceArt
       sourceComponent: Rectangle {
         anchors.centerIn: parent
         width: group.dockWindow.iconSize * 1.2
@@ -150,11 +154,13 @@ Item {
     }
 
     SmoothIcon {
+      id: deviceArt
+      metrics: group.dockWindow.iconMetrics
       anchors.centerIn: parent
       transformOrigin: group.dockWindow.popOrigin
       property real lift: device.hovered && device.hoverStyle === "lift" ? Math.round(group.dockWindow.iconSize * 0.18) : 0
-      anchors.horizontalCenterOffset: lift * group.dockWindow.inwardX
-      anchors.verticalCenterOffset: lift * group.dockWindow.inwardY
+      anchors.horizontalCenterOffset: (group.dockWindow.iconOffset + lift) * group.dockWindow.inwardX
+      anchors.verticalCenterOffset: (group.dockWindow.iconOffset + lift) * group.dockWindow.inwardY
       Behavior on lift { NumberAnimation { duration: group.dock.duration(140); easing.type: Easing.OutCubic } }
       width: group.dockWindow.iconSize
       height: width

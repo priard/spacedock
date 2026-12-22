@@ -173,6 +173,18 @@ test("nextWindow cycles from the focused window", () => {
   assert.equal(M.nextWindow([]), null)
 })
 
+test("the focus bar follows window order and shares the last solid dot on overflow", () => {
+  const marks = (count, focus, minimized = false) => M.windowIndicators(
+    Array.from({ length: count }, (_, i) => win("a", 1, { focused: i === focus })), minimized)
+  assert.deepEqual(marks(0, -1), { count: 0, barIndex: -1, hollowIndex: -1 })
+  assert.deepEqual(marks(0, -1, true), { count: 1, barIndex: -1, hollowIndex: 0 })
+  assert.deepEqual(marks(2, -1), { count: 2, barIndex: -1, hollowIndex: -1 })
+  for (const i of [0, 1, 2])
+    assert.deepEqual(marks(3, i), { count: 3, barIndex: i, hollowIndex: -1 })
+  assert.deepEqual(marks(5, 4), { count: 3, barIndex: 2, hollowIndex: -1 })
+  assert.deepEqual(marks(5, 4, true), { count: 3, barIndex: 1, hollowIndex: 2 })
+})
+
 test("monitorArea is logical and follows rotation", () => {
   assert.deepEqual(M.monitorArea({ x: 0, y: 0, width: 7680, height: 2160, scale: 1.5, transform: 0 }),
     { x: 0, y: 0, width: 5120, height: 1440 })
@@ -238,7 +250,7 @@ test("shared window PIDs never guess a process, herdr pane or hook owner", () =>
 
 test("a scratchpad window still blocks ambiguous scans, hooks and stale menu rows", () => {
   const qml = readFileSync(new URL("../Spacedock.qml", import.meta.url), "utf8")
-  const mapped = new Function("root", "Hyprland", qml.match(/property var mappedWindows: \{([\s\S]*?)\n  \}/)[1])
+  const mapped = new Function("root", "Hyprland", "Model", qml.match(/property var mappedWindows: \{([\s\S]*?)\n  \}/)[1])
   const visible = new Function("root", "return " + qml.match(/property var windows: (.*)/)[1])
   const window = (address, pid, id) => ({
     address, lastIpcObject: { pid }, workspace: { id }, wayland: { appId: "kitty" }
@@ -254,7 +266,7 @@ test("a scratchpad window still blocks ambiguous scans, hooks and stale menu row
     if (ws === -98) b.wayland = null
     for (const values of [[a, b, outer], [outer, b, a]]) {
       a.wayland.activated = !a.wayland.activated
-      const windows = mapped({ windowKey: id => id }, { toplevels: { values } })
+      const windows = mapped({ windowKey: id => id }, { toplevels: { values } }, M)
       assert.equal(visible({ mappedWindows: windows }).length, ws > 0 ? 3 : 2)
       assert.deepEqual(M.agentScanArgs(M.agentOwners(windows), true, true), ["30", "--skip", "20"])
       assert.deepEqual(M.agentWindows(agents, M.agentOwners(windows)), {})
@@ -765,6 +777,27 @@ test("an app unpinned while it runs stays in its workspace, unpinned", () => {
   const pins = M.placePin({ shelf: ["zen"], "2": ["mail"] }, "zen", "")
   const s2 = M.buildSections(M.placePin(pins, "mail", ""), [win("zen", 2), win("mail", 2)], 2, 0)
   assert.deepEqual(s2[0].items.map(i => [i.key, i.pinned]), [["zen", false], ["mail", false]])
+})
+
+test("icon alignment accounts for transparent padding, shape and faint shadows", () => {
+  function fit(width, height, alpha) {
+    const data = new Uint8Array(width * height * 4)
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) data[(y * width + x) * 4 + 3] = alpha(x, y)
+    return M.iconOptics(data, width, height)
+  }
+  const square = fit(40, 40, () => 255)
+  const padded = fit(40, 40, (x, y) => x >= 2 && x < 30 && y >= 9 && y < 37 ? 255 : 24)
+  const circle = fit(40, 40, (x, y) => Math.hypot(x - 19.5, y - 19.5) <= 20 ? 255 : 0)
+  const wide = fit(40, 24, () => 255)
+  assert.ok(Math.abs(square.scale * 40 - padded.scale * 28) < 0.001)
+  assert.ok(Math.abs(padded.dx * 40 - 4 * padded.scale) < 0.001)
+  assert.ok(Math.abs(padded.dy * 40 + 3 * padded.scale) < 0.001)
+  assert.ok(square.scale < circle.scale && circle.scale < wide.scale && wide.scale < 1)
+  assert.equal(wide.dx, 0)
+  assert.equal(wide.dy, 0)
+  assert.equal(fit(40, 40, () => 0), null)
+  assert.equal(fit(40, 40, (x, y) => x === y && y === 20 ? 255 : 0).scale, 1.3)
 })
 
 test("an app's icon is looked for under the names icon sets give it", () => {

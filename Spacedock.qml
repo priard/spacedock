@@ -84,19 +84,20 @@ Item {
       var address = String(t.address || "").toLowerCase()
       if (address && address.indexOf("0x") !== 0) address = "0x" + address
       if (minimized && w) {
+        var tags = Model.ipcList(ipc.tags)
         out.push({
           key: w.appId ? root.windowKey(w.appId) : "",
           ws: 0,
           minimized: true,
-          originWs: Model.minimizedOrigin(ipc.tags),
-          tags: Array.isArray(ipc.tags) ? ipc.tags : [],
+          originWs: Model.minimizedOrigin(tags),
+          tags: tags,
           monitor: t.monitor,
           output: t.monitor ? t.monitor.name : "",
           address: address,
           focused: false,
           pid: ipc.pid || 0,
           at: ipc.at || null,
-          size: ipc.size || null,
+          size: Model.ipcList(ipc.size),
           focusHistory: typeof ipc.focusHistoryID === "number" ? ipc.focusHistoryID : -1,
           title: Model.clip(w.title || ipc.title || "", 128),
           toplevel: w
@@ -110,7 +111,7 @@ Item {
       out.push({
         key: root.windowKey(w.appId),
         ws: t.workspace.id,
-        tags: Array.isArray(ipc.tags) ? ipc.tags : [],
+        tags: Model.ipcList(ipc.tags),
         monitor: t.monitor,
         output: t.monitor ? t.monitor.name : "",
         address: address,
@@ -668,13 +669,12 @@ Item {
     var ws = Model.canVisit(targetWs) ? Number(targetWs) : root.activeWs
     if (!Model.canVisit(ws)) return
     if (root.agentService) root.agentService.pendingAgentAction = null
-    if (!/^0x[0-9a-f]+$/i.test(live.address)) {
-      if (live.toplevel) live.toplevel.activate()
-      return
-    }
+    // Activating a window while it is still on special:minimized would
+    // expose the whole workspace. Only move a verified, addressable window.
+    if (!/^0x[0-9a-f]+$/i.test(live.address)) return
     var target = "window = \"address:" + live.address + "\""
     Hyprland.dispatch("hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + target + " })")
-    Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + ws + "\", " + target + " })")
+    Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + ws + "\", follow = false, " + target + " })")
     scheduleNoAnimUnset(live.address)
     var oldTags = Model.minimizedOriginTags(live.tags)
     for (var i = 0; i < oldTags.length; i++)
@@ -708,10 +708,13 @@ Item {
     root.launch(item.key)
   }
 
-  // A workspace's label: an empty one starts all of its apps.
+  // An empty workspace starts its pins, leaving minimized apps parked.
   function activateSpace(section) {
     if (!root.goTo(section.id) || section.running) return
-    section.items.forEach(function(item) { if (item.pinned) root.launch(item.key) })
+    section.items.forEach(function(item) {
+      if (item.pinned && !Model.minimizedMatch(root.minimizedWindows, item.key, section.id, root.activeWs))
+        root.launch(item.key)
+    })
   }
 
   function moveWindows(list, ws) {

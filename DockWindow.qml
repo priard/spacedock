@@ -116,6 +116,13 @@ PanelWindow {
   readonly property int iconSize: fit.size
   readonly property int iconInset: fit.inset
   readonly property int indicatorMargin: Math.max(1, Math.round(iconInset / 3))
+  // Keep the entire row on one axis, including controls and idle pins.
+  // Even an icon with no padding needs 2px of clearance from its marks.
+  readonly property int iconOffset: Math.max(0, indicatorMargin + spacing.dot + 2 - iconInset)
+  readonly property int iconOffsetX: iconOffset * inwardX
+  readonly property int iconOffsetY: iconOffset * inwardY
+  readonly property alias iconMetrics: sampler
+  IconMetrics { id: sampler }
   readonly property int slotSize: fit.slot
   // Between apps in a row, so their icons do not run together.
   readonly property int iconGap: fit.iconGap
@@ -500,7 +507,7 @@ PanelWindow {
     }
     if (map !== window.minimizedByKey) window.minimizedByKey = map
     var hiddenFlush = []
-    var visibleSlots = window.fit.minimized || 0
+    var visibleSlots = window.fit.rows.minimized.count
     for (var j = 0; j < minimizedKeys.count; j++) {
       var row = minimizedKeys.get(j)
       var k = row.key
@@ -607,6 +614,7 @@ PanelWindow {
     var devices = c.tailnet ? dock.tailnet.devices.length : 0
     return {
       available: window.panelLength || (screen ? window.lengthOf(screen) : 0),
+      vertical: window.vertical,
       size: requestedSize, scale: Style.fontScale, md: spacing.inset, sm: gap, xs: Style.spacing.xs, compact: spacing.compact,
       hot: opened.includes(window.hotKey) ? window.hotKey : "",
       sections: window.sections.map(function(s) {
@@ -621,7 +629,7 @@ PanelWindow {
       shelf: group("shelf", shelf, c.shelfCollapse && shelf > 1),
       tailnet: group("tailnet", devices, Model.tailnetFolded(c.tailnetFold, devices)),
       button: c.menuButton !== "hidden", folders: c.folders.length, drives: driveKeys.count,
-      minimized: minimizedKeys.count,
+      minimized: Model.minimizedGroup(minimizedKeys.count, opened.indexOf("minimized")),
       trash: c.trash && dock.trash.count >= 0
     }
   }
@@ -690,8 +698,9 @@ PanelWindow {
   }
 
   function holdAnchor(item) {
+    const start = body.start
     toCentre.stop()
-    window.anchorAt = body.start + window.stripStart(item)
+    window.anchorAt = start + window.stripStart(item)
     window.anchorItem = item
     window.centring = 0
   }
@@ -745,6 +754,9 @@ PanelWindow {
     id: settle
     interval: 350
     onTriggered: {
+      // The centre of a shrinking strip moves every frame. Interpolate
+      // from the actual start to the centre of the *finished* layout.
+      window.anchorSnap = body.start
       window.openItems = []
       window.hotKey = ""
       window.heldSlotSize = 0
@@ -1011,7 +1023,9 @@ PanelWindow {
     if (!owner) return
     var d = window.dock
     if (window.menuWs === -2) {
-      if (!Model.liveMinimized(owner, window.minimizedList)) window.closeMenu()
+      var live = Model.liveMinimized(owner, window.minimizedList)
+      if (!live) window.closeMenu()
+      else if (live.originWs !== owner.originWs) window.openMinimizedMenu(window.menuAnchor, live)
       return
     }
     if (window.menuWs === 0) {
@@ -1084,6 +1098,8 @@ PanelWindow {
       }
       out.push({ header: "" })
     }
+    var minimized = item.pinned && Model.minimizedMatch(window.minimizedList, item.key, ws, window.monitorWs)
+    if (minimized) out = out.concat(window.restoreEntries(minimized), [{ header: "" }])
     if (Model.isSpaceId(ws) && pinned !== String(ws))
       out.push({ text: d.t("menu.pinHere", String(Model.spaceSlot(ws))), run: function() { d.pin(item.key, String(ws)) } })
     if (d.config.shelf && pinned !== "shelf")
@@ -1128,10 +1144,8 @@ PanelWindow {
     window.menuAnchor = anchor
   }
 
-  // Context menu for a minimized window tile: restore on the active workspace,
-  // restore back to its original workspace when different, or close it.
-  function openMinimizedMenu(anchor, win) {
-    if (!win) return
+  // Tiles and pins offer the same destinations for the same window.
+  function restoreEntries(win) {
     var d = window.dock
     var hereWs = window.monitorWs
     var originWs = win.originWs
@@ -1146,6 +1160,13 @@ PanelWindow {
         run: function() { d.restoreMinimized(win, originWs) }
       })
     }
+    return out
+  }
+
+  function openMinimizedMenu(anchor, win) {
+    if (!win) return
+    var d = window.dock
+    var out = window.restoreEntries(win)
     out.push({ header: "" }, {
       text: d.t("menu.close"),
       run: function() { d.closeMinimized(win) }
@@ -1393,8 +1414,10 @@ PanelWindow {
   Rectangle {
     id: body
     readonly property real length: window.lengthOf(strip) + window.fit.gap * 2
-    readonly property real centred: (window.panelLength - length) / 2
-    readonly property real anchored: window.anchorItem && window.anchorItem.parent && window.anchorItem.visible
+    readonly property bool returning: toCentre.running && !!window.anchorItem
+    readonly property real centred: (window.panelLength - (returning ? window.fit.width : length)) / 2
+    readonly property real anchored: returning ? window.anchorSnap
+      : window.anchorItem && window.anchorItem.parent && window.anchorItem.visible
       ? window.anchorAt - window.stripStart(window.anchorItem)
       : window.centring < 1 ? window.anchorSnap : centred
     readonly property real start: Math.max(0, Math.min(window.panelLength - length,
@@ -1547,8 +1570,12 @@ PanelWindow {
         readonly property string art: window.dock.glyphSource("spacedock-apps")
         // The icon set's drawing in the theme's colours, where the set has one.
         SmoothIcon {
+          id: appsArt
           visible: appsButton.art !== ""
           anchors.centerIn: parent
+          anchors.horizontalCenterOffset: window.iconOffsetX
+          anchors.verticalCenterOffset: window.iconOffsetY
+          metrics: window.iconMetrics
           width: window.iconSize
           height: width
           sourceSize: Qt.size(width * 2, height * 2)
@@ -1559,7 +1586,7 @@ PanelWindow {
           id: glyph
           visible: appsButton.art === ""
           readonly property int square: Math.round(window.iconSize * 0.22)
-          anchors.centerIn: parent
+          anchors.centerIn: appsArt
           columns: 3
           spacing: Math.round(window.iconSize * 0.1)
           scale: menuMouse.containsMouse ? 1.15 : 1
@@ -1600,7 +1627,7 @@ PanelWindow {
         readonly property int gapIndex: window.dropTarget === "shelf" && window.gridDragging && !collapsed
           && window.roomForGap(shelfBox) ? window.dropIndex : -1
         function insertIndex(at) { return collapsed ? -1 : window.slotIndex(shelfCells, count, at) }
-        readonly property int stackWidth: Fit.stackWidth(window.iconSize, window.gap, count)
+        readonly property int stackWidth: Fit.stackWidth(window.fit, count)
         readonly property int extraWidth: Math.max(0, Fit.rowWidth(window.fit, count) - Math.max(window.slotSize, stackWidth))
         readonly property bool collapsed: plan.folded && window.springKey !== dropKey
         readonly property var stackItems: {
@@ -1762,8 +1789,25 @@ PanelWindow {
 
       Loader {
         id: minimizedLoader
+        readonly property string dropKey: "minimized"
         readonly property bool wanted: minimizedKeys.count > 0
-        visible: (window.fit.minimized || 0) > 0 && minimizedKeys.count > 0
+        visible: window.fit.rows.minimized.count > 0 && wanted
+        // The group opens room for this divider as the first card arrives.
+        Divider { opacity: minimizedLoader.item?.presence ?? 0 }
+        // Anchor the strip child, as when restoring the last window.
+        HoverHandler { id: minimizedHover }
+        Timer {
+          running: minimizedHover.hovered && window.canDwell && window.fit.rows.minimized.folded
+          interval: 450
+          onTriggered: window.dwell(minimizedLoader)
+        }
+        MouseArea {
+          anchors.fill: parent
+          z: 1
+          enabled: window.fit.rows.minimized.folded && !window.fitFrozen
+          cursorShape: Qt.PointingHandCursor
+          onClicked: window.dwell(minimizedLoader)
+        }
         function load() {
           setSource(Qt.resolvedUrl("MinimizedGroup.qml"), {
             dockWindow: window,
@@ -1796,6 +1840,8 @@ PanelWindow {
         Accessible.onPressAction: window.toggleOverflow()
         Text {
           anchors.centerIn: parent
+          anchors.horizontalCenterOffset: window.iconOffsetX
+          anchors.verticalCenterOffset: window.iconOffsetY
           textFormat: Text.PlainText
           text: "»"
           rotation: window.vertical ? 90 : 0

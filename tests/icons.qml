@@ -7,10 +7,13 @@ ShellRoot {
     property var dock: mock
     property bool animates: false
     property int iconSize: 36
+    property int iconOffset: 2
+    property var iconMetrics: null
     property int slotSize: 40
     property int inward: -1
     property bool vertical: false
-    property int gap: 4
+    property int iconInset: (slotSize - iconSize) / 2
+    property var fit: ({ size: iconSize, inset: iconInset })
     property bool broken: false
     function iconFor(key) { return Qt.resolvedUrl(key === "A" && !broken ? "A.svg" : "missing.svg") }
   }

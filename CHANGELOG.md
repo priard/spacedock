@@ -10,6 +10,8 @@ All notable changes to Spacedock. The format follows
 
 ### Added
 
+- A hollow dot under a pin marks a minimized window. Right-click the pin
+  to restore the window here or on its original workspace.
 - The [presentation kit](tools/presentation/README.md#github-release-covers)
   generates covers with short highlights for major and minor releases.
   Patch releases open directly with the fixes.
@@ -21,6 +23,14 @@ All notable changes to Spacedock. The format follows
 
 ### Changed
 
+- Dock icons now line up by their visible artwork. Solid squares take
+  up a little less width than circles, and transparent margins no longer
+  push icons off centre. Stacks, workspace numbers and controls share
+  the same centre line.
+- Three or more minimized windows now share a stack beside Trash. Hover
+  over it or click to see individual cards. Any that don't fit are in **»**.
+- Minimized cards now share a 16:10 frame. Thumbnails are cropped around
+  the centre to fill the frame without stretching.
 - The welcome dialog explains how to restore Omarchy’s dock, open settings
   or disable the built-in plugin. **More information** explains how to
   minimize windows from an app’s right-click menu. The launcher shortcut
@@ -34,6 +44,23 @@ All notable changes to Spacedock. The format follows
 
 - Wait for unlock before applying an explicit `onboardingHideDock` request.
   On a fresh install, closing the welcome dialog leaves Omarchy unchanged.
+- Icons and stacks keep even spacing from section dividers, including
+  when minimized windows spread out or fold back up. The divider between
+  pinned and running apps sits halfway between them.
+- App icons now leave at least 2 px between the artwork and the window
+  indicators, even when the artwork fills the entire icon.
+- When you switch between windows of the same app, the corresponding
+  dot now stretches into a bar in both the workspace section and the shelf.
+- Minimized cards keep their snapshots when another window is minimized
+  or the stack folds. Each dock keeps up to eight small images in memory
+  and releases the full-size capture after each snapshot.
+- Folding the minimized stack no longer pulls the dock sideways.
+- Read the original workspace from Quickshell's window tags so the restore
+  menu offers it and clicking a pin brings back only the matching window.
+- Clicking an empty workspace’s label skips pinned apps already minimized
+  from that workspace, avoiding duplicate launches.
+- Keep the agent badge on the last icon of a folded workspace or shelf
+  when an agent starts working.
 - Restore live workspace previews and minimized window thumbnails when
   Quickshell reports the session lock status as a Qt list.
 - The expanded welcome dialog fits at 1280 × 720 on all four dock edges.

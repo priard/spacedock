@@ -2,7 +2,7 @@ import QtQuick
 import "Model.js" as Model
 
 // One app in a section or on the shelf: its icon, a dot per window (a bar for
-// the focused one), dimmed while a pinned app is not running. A press that
+// the focused one), and a hollow dot for a minimized pin. A press that
 // moves becomes a drag the dock window carries; a press that does not is a
 // click (left: activated, right: menu).
 Item {
@@ -18,7 +18,10 @@ Item {
   // Windows the dots count: those on this workspace, or on the shelf those
   // on the one in front.
   readonly property var dotWindows: !item ? [] : ws >= 1 ? item.windows : (item.here || [])
-  readonly property bool focused: dotWindows.some(function(w) { return w.focused })
+  readonly property bool minimized: !!(item && item.pinned && Model.minimizedMatch(
+    dockWindow.dock.minimizedWindows, key, ws, dockWindow.dock.activeWs))
+  readonly property var indicators: Model.windowIndicators(dotWindows, minimized)
+  readonly property bool focused: indicators.barIndex >= 0
 
   signal activated()
   signal menuRequested()
@@ -119,6 +122,7 @@ Item {
 
   SmoothIcon {
     id: image
+    metrics: icon.dockWindow.iconMetrics
     anchors.centerIn: parent
     width: icon.size
     height: icon.size
@@ -132,8 +136,8 @@ Item {
     transformOrigin: icon.dockWindow.popOrigin
     property real lift: (icon.hovered && icon.hoverStyle === "lift" ? Math.round(icon.size * 0.18) : 0)
       + Math.round(icon.size * 0.35 * icon.hop)
-    anchors.horizontalCenterOffset: lift * icon.dockWindow.inwardX
-    anchors.verticalCenterOffset: lift * icon.dockWindow.inwardY
+    anchors.horizontalCenterOffset: (icon.dockWindow.iconOffset + lift) * icon.dockWindow.inwardX
+    anchors.verticalCenterOffset: (icon.dockWindow.iconOffset + lift) * icon.dockWindow.inwardY
     Behavior on lift { enabled: icon.hop === 0; NumberAnimation { duration: icon.dockWindow.dock.duration(140); easing.type: Easing.OutCubic } }
 
     Behavior on scale { NumberAnimation { duration: icon.dockWindow.dock.duration(120); easing.type: Easing.OutCubic } }
@@ -189,15 +193,18 @@ Item {
     y: vertical ? (parent.height - height) / 2 : cross
     spacing: 3
     Repeater {
-      model: Math.min(3, icon.dotWindows.length)
+      model: icon.indicators.count
       delegate: Rectangle {
         required property int index
-        readonly property bool bar: icon.focused && index === 0
+        readonly property bool hollow: index === icon.indicators.hollowIndex
+        readonly property bool bar: index === icon.indicators.barIndex
         property real length: bar ? 10 : icon.dockWindow.spacing.dot
         width: marks.vertical ? icon.dockWindow.spacing.dot : length
         height: marks.vertical ? length : icon.dockWindow.spacing.dot
         radius: icon.dockWindow.dock.radius > 0 ? icon.dockWindow.spacing.dot / 2 : 0
-        color: bar ? icon.ink.accent : icon.ink.text
+        color: hollow ? "transparent" : bar ? icon.ink.accent : icon.ink.text
+        border.width: hollow ? 1 : 0
+        border.color: icon.ink.text
         Behavior on length { NumberAnimation { duration: icon.dockWindow.dock.duration(160); easing.type: Easing.OutCubic } }
       }
     }

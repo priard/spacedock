@@ -35,6 +35,7 @@ test("Qt Quick guards minimized window thumbnails against sleep, lock and live s
       property var query
       property int queries: 0
       property int views: 0
+      property int peakViews: 0
       property int frames: 0
       property int liveCount: 0
       signal rawEvent(var event)
@@ -53,22 +54,22 @@ test("Qt Quick guards minimized window thumbnails against sleep, lock and live s
   })
   mock("Quickshell.Wayland", {
     ScreencopyView: `import Quickshell.Hyprland
-    Item {
+    Rectangle {
+      color: "red"
       property var captureSource
       property bool live
       property bool hasContent
       property size constraintSize
-      property size sourceSize: Qt.size(800, 600)
+      property size sourceSize: captureSource?.portrait ? Qt.size(900, 1600) : Qt.size(3840, 2160)
       Component.onCompleted: {
         Hyprland.views++
+        Hyprland.peakViews = Math.max(Hyprland.peakViews, Hyprland.views)
         if (live) Hyprland.liveCount++
+        Hyprland.frames++
+        if (!captureSource.stall) hasContent = true
       }
       onLiveChanged: if (live) Hyprland.liveCount++
       Component.onDestruction: Hyprland.views--
-      function captureFrame() {
-        Hyprland.frames++
-        hasContent = true
-      }
     }`
   })
   mock("qs.Commons", {

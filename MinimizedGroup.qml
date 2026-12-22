@@ -6,13 +6,13 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import "Model.js" as Model
+import "DockFit.js" as Fit
 
 // Windows minimized to Omarchy's special:minimized workspace, shown as
-// static miniature window cards at the dock's end (beside Trash). Draws its
-// own leading hairline divider so both the divider and the tile smoothly open
-// and close room from zero effective width (no pixel jump on enter or exit).
-// Captures at most one static frame per visible tile once Hyprland confirms
-// the relevant displays are awake, with immediate teardown on sleep or lock.
+// static miniature window cards at the dock's end (beside Trash). Reserve
+// the leading divider's space here so it opens and closes with the cards.
+// Keeps small static frames while Hyprland confirms the relevant displays
+// are awake, with immediate teardown on sleep or lock.
 Item {
   id: group
 
@@ -32,19 +32,35 @@ Item {
   readonly property int stripGap: dockWindow.fit && dockWindow.fit.gap !== undefined ? dockWindow.fit.gap : 0
   readonly property var windows: (dock && dock.minimizedWindows) || []
   readonly property int slotCount: tileModel ? tileModel.count : localKeys.count
-  readonly property int visibleCount: Math.min(dockWindow.fit.minimized || 0, slotCount)
+  readonly property var plan: dockWindow.fit.rows.minimized
+  readonly property bool collapsed: plan.folded
+  property real progress: collapsed ? 0 : 1
+  readonly property real unfold: dockWindow.animateFold ? progress : collapsed ? 0 : 1
+  Behavior on progress {
+    enabled: group.dockWindow.animateFold
+    NumberAnimation { duration: group.dock.duration(220); easing.type: Easing.OutCubic }
+  }
+  readonly property int count: Math.min(plan.count, slotCount)
+  readonly property int stacked: Math.min(count, Fit.STACK_MAX)
+  readonly property int visibleCount: unfold > 0 ? count : stacked
+  readonly property var card: Model.minimizedCardSize(dockWindow.iconSize)
+  readonly property int small: Fit.stackSize(dockWindow.iconSize)
+  readonly property int step: Fit.stackStep(small)
+  readonly property int rise: Math.max(1, Math.round(small * 0.1))
+  readonly property int stackWidth: Fit.stackWidth(dockWindow.fit, stacked)
+  readonly property real cardScale: unfold + (1 - unfold) * small / dockWindow.iconSize
   readonly property bool displayAwake: dock && dock.displayAwake !== undefined ? dock.displayAwake : true
   readonly property bool sessionLocked: !!(dock && dock.sessionLocked)
 
-  // Smoothly interpolates the leading divider and strip gap from -stripGap
-  // (0 effective width inside strip) to 1 + stripGap at full presence,
-  // matching DockFit.js (`add(1); add(rowWidth)`) to the exact pixel at rest.
-  readonly property real rowLength: visibleCount > 0 ? Math.max(0, row.naturalLength) : 0
+  // Open the divider and the two margins with the first card. At zero
+  // presence cancel the gap the strip adds before this group.
+  readonly property real rowLength: visibleCount > 0
+    ? stackWidth * (1 - unfold) + Math.max(0, row.naturalLength) * unfold : 0
   readonly property real presence: visibleCount > 0
     ? Math.min(1, Math.max(0, rowLength / Math.max(1, dockWindow.slotSize))) : 0
-  readonly property real leadSpace: tileModel
-    ? (1 + stripGap * 2) * presence - stripGap : 0
-  readonly property real totalLength: visibleCount > 0 ? Math.round(leadSpace + rowLength) : 0
+  readonly property real margin: dockWindow.fit.cardPad * presence
+  readonly property real leadSpace: margin + (tileModel ? (1 + stripGap * 2) * presence - stripGap : 0)
+  readonly property real totalLength: visibleCount > 0 ? Math.round(leadSpace + rowLength + margin) : 0
 
   visible: visibleCount > 0
   implicitWidth: vertical ? dockWindow.slotSize : totalLength
@@ -90,18 +106,23 @@ Item {
   onWindowsChanged: syncLocal()
   Component.onCompleted: {
     syncLocal()
+    // On shell startup the bar and dock still have to reserve their edges.
+    // Hyprland also resizes parked windows, invalidating in-flight buffers.
+    if (tileModel && !dockWindow.ready) initialLayout.start()
     Qt.callLater(function() { if (group) group.built = true })
   }
 
-  // Eligible visible live tiles for a one-shot static thumbnail capture,
-  // capped at Model.MINIMIZED_THUMBS. Only replace `sources` when the actual
-  // set of (address, toplevel, monitor) entries changes so title updates never churn.
+  // Keep the first few windows eligible across folds. Only visible cards
+  // start a capture, but folding a card away need not discard its snapshot.
   readonly property var candidates: {
     var out = {}
     if (dock.config.minimizedPreviews === false) return out
-    var limit = Math.min(group.visibleCount, Model.MINIMIZED_THUMBS)
-    for (var i = 0; i < limit && i < group.windows.length; i++) {
-      var w = group.windows[i]
+    var limit = Math.min(group.slotCount, Model.MINIMIZED_THUMBS)
+    // The dock preserves insertion order even when Hyprland reorders its list.
+    var slots = tileModel || localKeys
+    for (var i = 0; i < limit; i++) {
+      var slot = slots.get(i)
+      var w = slot && !slot.leaving ? winFor(slot.key) : null
       if (!w || !w.address || !w.toplevel) continue
       if (!Model.outputAwake(w.monitor, Quickshell.screens, Hyprland.monitors.values)) continue
       out[w.address] = { toplevel: w.toplevel, monitor: w.monitor }
@@ -110,12 +131,17 @@ Item {
   }
   property var sources: ({})
   onCandidatesChanged: {
-    var keys = Object.keys(candidates)
-    var curKeys = Object.keys(sources)
-    if (keys.length !== curKeys.length || keys.some(function(k) {
-      var a = candidates[k], b = sources[k]
-      return !b || a.toplevel !== b.toplevel || a.monitor !== b.monitor
-    })) sources = candidates
+    // Each entry is also its approval token. A new neighbour keeps the
+    // existing tokens, while a reused address or reconnected output cannot.
+    const keys = Object.keys(candidates)
+    const next = {}
+    let changed = keys.length !== Object.keys(sources).length
+    for (const k of keys) {
+      const a = candidates[k], b = sources[k]
+      if (b && a.toplevel === b.toplevel && a.monitor === b.monitor) next[k] = b
+      else { next[k] = a; changed = true }
+    }
+    if (changed) sources = next
   }
 
   readonly property bool readyToCheck: visible && dockWindow.shown && !dockWindow.obscured
@@ -125,7 +151,6 @@ Item {
   // A new object invalidates any earlier approval, including after monitor
   // replug under the same connector name and id.
   readonly property var request: readyToCheck ? {
-    sources: sources,
     screens: Quickshell.screens,
     dockMonitor: dockWindow.monitor,
     dock: { name: dockWindow.monitor.name, id: dockWindow.monitor.id }
@@ -144,6 +169,8 @@ Item {
     probe.submit(request ? Model.boundedCommand(["hyprctl", "-j", "monitors"], 1048576, 2) : null)
   }
   onRequestChanged: checkOutputs(false)
+  // Ask for fresh approval for additions without revoking surviving entries.
+  onSourcesChanged: if (request) checkOutputs(true)
 
   // A static frame must expire even if no DPMS event arrives. Renew only
   // while a tray needs a frame, without recreating successful captures.
@@ -172,13 +199,13 @@ Item {
       }
       var outputs = Model.previewOutputs(reply.text)
       var approved = {}
-      var keys = Object.keys(r.sources)
+      var keys = Object.keys(group.sources)
       for (var i = 0; i < keys.length; i++) {
         var addr = keys[i]
-        var entry = r.sources[addr]
+        var entry = group.sources[addr]
         if (!entry || !entry.monitor) continue
         if (Model.checkedOutputsAwake(outputs, r.dock, { name: entry.monitor.name, id: entry.monitor.id }))
-          approved[addr] = entry.toplevel
+          approved[addr] = entry
       }
       expiry.interval = 2000 - age
       expiry.restart()
@@ -194,29 +221,66 @@ Item {
     }
   }
 
-  // Leading hairline divider, matching DockWindow.Divider's crisp snapped stroke
-  // while fading smoothly with group.presence.
-  Item {
-    id: leadDivider
-    visible: !!group.tileModel && group.presence > 0
-    opacity: group.presence
-    width: group.vertical ? group.dockWindow.slotSize : 1
-    height: group.vertical ? 1 : group.dockWindow.slotSize
-    Rectangle {
-      readonly property real scale: group.dockWindow.pixelScale || 1
-      readonly property var line: leadDivider.visible
-        ? Model.hairline((group.dockWindow.bodyStart || 0) + (group.parent ? (group.vertical ? group.parent.y : group.parent.x) : 0), scale)
-        : ({ offset: 0, width: 1 })
-      readonly property int span: Math.round(group.dockWindow.slotSize * 0.6)
-      x: group.vertical ? Math.round((parent.width - width) / 2) : line.offset
-      y: group.vertical ? line.offset : Math.round((parent.height - height) / 2)
-      width: group.vertical ? span : line.width
-      height: group.vertical ? line.width : span
-      color: {
-        if (group.dock && group.dock.dividerColor !== undefined) return group.dock.dividerColor
-        var base = group.dock && group.dock.backdrop !== undefined ? group.dock.backdrop : group.dock.fill
-        var d = Model.dockDivider(base)
-        return Qt.rgba(d.r, d.g, d.b, d.a)
+  // Some compositors return full-size buffers even with constraintSize.
+  // Borrow one view at a time, keep only a small in-memory grab and release
+  // the source before moving on. A stalled window must not block the rest.
+  Timer { id: initialLayout; interval: 250; onTriggered: Qt.callLater(group.captureNext) }
+  property var captureJob: null
+  function captureNext() {
+    if (initialLayout.running || group.captureJob || !group.request) return
+    const limit = Math.min(group.visibleCount, Model.MINIMIZED_THUMBS)
+    let next = null
+    for (let i = 0; i < limit; i++) {
+      const tile = tileRepeater.itemAt(i)
+      if (!tile || !tile.approval || tile.snapshot || tile.attempts >= 2) continue
+      // Give each card its first chance before retrying a failed one.
+      if (!next || tile.attempts < next.attempts) next = tile
+    }
+    if (next) {
+      next.attempts++
+      group.captureJob = { tile: next, source: next.approval }
+    }
+  }
+  function finishCapture(job, result) {
+    if (!job || group.captureJob !== job) return
+    if (job.tile && job.tile.approval === job.source && result && result.url)
+      job.tile.snapshot = result
+    group.captureJob = null
+    Qt.callLater(group.captureNext)
+  }
+
+  Loader {
+    id: grabber
+    active: !!group.captureJob
+    opacity: 0
+    sourceComponent: ScreencopyView {
+      id: view
+      // A non-live view requests its first frame when its buffers are ready.
+      live: false
+      captureSource: group.captureJob ? group.captureJob.source.toplevel : null
+      constraintSize: Qt.size(Model.MINIMIZED_THUMB_SIZE, Model.MINIMIZED_THUMB_SIZE)
+      // grabToImage multiplies its logical size by the window's pixel ratio.
+      readonly property int side: Math.max(1, Math.floor(Model.MINIMIZED_THUMB_SIZE
+        / Math.max(1, group.dockWindow.pixelScale || 1)))
+      readonly property var frame: Model.fitSize(sourceSize.width, sourceSize.height, side, side)
+      width: Math.max(1, Math.round(frame.width))
+      height: Math.max(1, Math.round(frame.height))
+      property bool copying: false
+      function copy() {
+        if (!view || grabber.item !== view || !view.hasContent || view.copying) return
+        const job = group.captureJob
+        if (!job || !job.tile || job.tile.approval !== job.source) return
+        view.copying = true
+        if (!view.grabToImage(function(result) {
+          if (group) group.finishCapture(job, result)
+        }, Qt.size(view.width, view.height))) group.finishCapture(job, null)
+      }
+      onHasContentChanged: if (hasContent) Qt.callLater(view.copy)
+      Component.onCompleted: if (hasContent) Qt.callLater(view.copy)
+      Timer {
+        interval: 750
+        running: true
+        onTriggered: if (grabber.item === view) group.finishCapture(group.captureJob, null)
       }
     }
   }
@@ -240,7 +304,16 @@ Item {
         readonly property bool shown: index < group.visibleCount && !!win
         readonly property int slot: group.dockWindow.slotSize
         visible: shown
-        enabled: !leaving
+        enabled: !leaving && !group.collapsed && group.unfold === 1
+
+        // Fan the same cards as the open row. Extra windows emerge from
+        // behind the last card, with no second set of thumbnail captures.
+        readonly property int layerIndex: Math.min(index, group.stacked - 1)
+        readonly property real stackCentre: group.dockWindow.iconInset
+          + group.small / 2 + layerIndex * group.step
+        readonly property real shift: (stackCentre - (group.vertical ? y : x) - length / 2) * (1 - group.unfold)
+        readonly property real rise: (layerIndex - (group.stacked - 1) / 2) * group.rise * (1 - group.unfold)
+        z: group.stacked - index
 
         // 0 gone, 1 in place. Uses the same spacing-compensated length as
         // Section.qml so adjacent icons and the dock card glide smoothly on
@@ -250,19 +323,20 @@ Item {
         readonly property real drift: (1 - grow) * Math.round(group.dockWindow.iconSize * 0.22)
         width: group.vertical ? slot : length
         height: group.vertical ? length : slot
-        opacity: grow
+        opacity: grow * (index < group.stacked ? 1 : group.unfold)
         transform: [
           Scale {
             origin.x: tile.slot / 2
             origin.y: tile.slot / 2
-            xScale: 0.78 + 0.22 * tile.grow
+            xScale: (0.78 + 0.22 * tile.grow) * group.cardScale
             yScale: xScale
           },
           Translate {
             // Centred in its opening/closing room while settling gently in from
             // the screen (or lifting back toward the screen when restored).
-            x: (group.vertical ? 0 : (tile.width - tile.slot) / 2) + group.inwardX * tile.drift
-            y: (group.vertical ? (tile.height - tile.slot) / 2 : 0) + group.inwardY * tile.drift
+            readonly property real offset: group.dockWindow.iconOffset + tile.drift + tile.rise
+            x: (group.vertical ? 0 : (tile.width - tile.slot) / 2 + tile.shift) + group.inwardX * offset
+            y: (group.vertical ? (tile.height - tile.slot) / 2 + tile.shift : 0) + group.inwardY * offset
           }
         ]
 
@@ -301,7 +375,10 @@ Item {
             animateTo(1, 220)
           }
         }
-        onShownChanged: if (leaving && !shown) forgetLater(key)
+        onShownChanged: {
+          if (leaving && !shown) forgetLater(key)
+          if (shown && approval && !snapshot) Qt.callLater(group.captureNext)
+        }
         Component.onCompleted: {
           if (leaving) {
             grow = 0
@@ -311,20 +388,35 @@ Item {
             animateTo(1, 220)
           }
         }
-        Component.onDestruction: if (group && group.dockWindow && group.dockWindow.hovered === tile) group.dockWindow.hoverIcon(null, "")
+        Component.onDestruction: {
+          if (group && group.captureJob?.tile === tile) group.finishCapture(group.captureJob, null)
+          if (group && group.dockWindow && group.dockWindow.hovered === tile) group.dockWindow.hoverIcon(null, "")
+        }
 
-        readonly property var card: Model.minimizedCardSize(win ? win.size : null, group.dockWindow.iconSize)
         readonly property string appName: win && win.key ? group.dock.nameFor(win.key) : ""
         readonly property string tooltip: win ? Model.minimizedTooltip(appName, win.title) : ""
-        readonly property bool hovered: mouse.containsMouse && tile.shown && !tile.leaving && !group.dockWindow.dragging
+        readonly property bool hovered: mouse.containsMouse && tile.shown && tile.enabled && !group.dockWindow.dragging
         readonly property string hoverStyle: group.dock.config.hover
-        onHoveredChanged: group.dockWindow.hoverIcon(hovered ? tile : null, hovered ? tile.tooltip : "")
+        onHoveredChanged: {
+          if (hovered) group.dockWindow.hoverIcon(tile, tile.tooltip)
+          else if (group.dockWindow.hovered === tile) group.dockWindow.hoverIcon(null, "")
+        }
 
-        readonly property var approvedEntry: !tile.leaving && group.confirmed && group.confirmed.request === group.request
-          && win && win.address ? group.sources[win.address] : null
-        readonly property var captureWindow: approvedEntry && group.confirmed.approved[win.address] === win.toplevel
-          && win.monitor === approvedEntry.monitor ? win.toplevel : null
-        readonly property bool hasFrame: !!capture.item && capture.item.hasContent
+        readonly property var approval: {
+          if (leaving || !win || !group.confirmed || group.confirmed.request !== group.request) return null
+          const entry = group.confirmed.approved[win.address]
+          return entry && entry === group.sources[win.address] && win.toplevel === entry.toplevel
+            && win.monitor === entry.monitor ? entry : null
+        }
+        property var snapshot: null
+        property int attempts: 0
+        onApprovalChanged: {
+          snapshot = null
+          attempts = 0
+          if (group.captureJob?.tile === tile) group.finishCapture(group.captureJob, null)
+          if (approval && shown) Qt.callLater(group.captureNext)
+        }
+        readonly property bool hasFrame: !!snapshot && thumbnail.status === Image.Ready
 
         Loader {
           active: tile.hovered && tile.hoverStyle === "glow"
@@ -356,8 +448,8 @@ Item {
           Rectangle {
             id: cardBox
             anchors.centerIn: parent
-            width: tile.card.width
-            height: tile.card.height
+            width: group.card.width
+            height: group.card.height
             radius: Model.corner(Style.cornerRadius, 3)
             color: Commons.Color.background
             clip: true
@@ -365,7 +457,7 @@ Item {
             // Fallback miniature window chrome while no captured frame is present.
             Item {
               anchors.fill: parent
-              visible: !capture.item || capture.item.opacity < 1
+              visible: !tile.hasFrame || thumbnail.opacity < 1
 
               Rectangle {
                 anchors.fill: parent
@@ -389,30 +481,16 @@ Item {
               }
             }
 
-            Loader {
-              id: capture
-              anchors.centerIn: parent
-              active: !!tile.captureWindow && tile.shown && !tile.leaving && group.displayAwake && !group.sessionLocked && !group.dockWindow.outputOff
-              sourceComponent: ScreencopyView {
-                id: view
-                captureSource: tile.captureWindow
-                live: false
-                constraintSize: Qt.size(Math.max(1, Math.round(tile.card.width * 2)), Math.max(1, Math.round(tile.card.height * 2)))
-                readonly property var frame: sourceSize.width > 0 && sourceSize.height > 0
-                  ? Model.fitSize(sourceSize.width, sourceSize.height, tile.card.width, tile.card.height) : tile.card
-                width: frame.width
-                height: frame.height
-                opacity: hasContent ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: group.dock.duration(160) } }
-                Timer {
-                  id: captureOnce
-                  interval: 0
-                  repeat: false
-                  onTriggered: if (view.captureSource) view.captureFrame()
-                }
-                Component.onCompleted: if (captureSource) captureOnce.restart()
-                onCaptureSourceChanged: if (captureSource) captureOnce.restart()
-              }
+            Image {
+              id: thumbnail
+              anchors.fill: parent
+              source: tile.snapshot ? tile.snapshot.url : ""
+              cache: false
+              fillMode: Image.PreserveAspectCrop
+              smooth: true
+              mipmap: true
+              opacity: tile.hasFrame ? 1 : 0
+              Behavior on opacity { NumberAnimation { duration: group.dock.duration(160) } }
             }
 
             Rectangle {
@@ -424,8 +502,7 @@ Item {
             }
           }
 
-          // Small app icon badge in the bottom-right corner once the live
-          // miniature frame is shown, matching macOS minimized windows.
+          // Small app icon badge in the bottom-right corner of a snapshot.
           Loader {
             active: tile.hasFrame && !!tile.win && !!tile.win.key
             readonly property int badgeSize: Math.max(12, Math.round(group.dockWindow.iconSize * 0.44))

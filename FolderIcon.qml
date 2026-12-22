@@ -51,12 +51,13 @@ Item {
     scale: folderIcon.dropOver ? 1.15 : folderIcon.hovered && folderIcon.dock.config.hover === "scale" ? 1.15 : 1
     transformOrigin: folderIcon.dockWindow.popOrigin
     property real lift: folderIcon.hovered && folderIcon.dock.config.hover === "lift" ? Math.round(width * 0.18) : 0
-    anchors.horizontalCenterOffset: lift * folderIcon.dockWindow.inwardX
-    anchors.verticalCenterOffset: lift * folderIcon.dockWindow.inwardY
+    anchors.horizontalCenterOffset: (folderIcon.dockWindow.iconOffset + lift) * folderIcon.dockWindow.inwardX
+    anchors.verticalCenterOffset: (folderIcon.dockWindow.iconOffset + lift) * folderIcon.dockWindow.inwardY
     Behavior on lift { NumberAnimation { duration: folderIcon.dock.duration(140); easing.type: Easing.OutCubic } }
     Behavior on scale { NumberAnimation { duration: folderIcon.dock.duration(120); easing.type: Easing.OutCubic } }
 
     SmoothIcon {
+      metrics: folderIcon.dockWindow.iconMetrics
       anchors.fill: parent
       visible: !folderIcon.stack
       sourceSize: Qt.size(width * 2, height * 2)
@@ -73,9 +74,11 @@ Item {
         dock: folderIcon.dock
         raised: true
         anchors.centerIn: parent
-        // As tall as an app icon; a wide picture may reach into the slot's margin.
-        width: parent.width * 1.2
-        height: parent.height
+        // Fit the whole fan at its largest tilt (8 degrees). Equal sizes
+        // keep the back corners visible behind a square front thumbnail.
+        width: parent.width * (folderIcon.entries.length > 1 ? 0.88 : 1)
+        height: width
+        anchors.alignWhenCentered: false
         sourceSize: Qt.size(Math.ceil(width * 2), Math.ceil(height * 2))
         z: 3 - index
         rotation: [0, -8, 7][index]

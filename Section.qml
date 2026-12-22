@@ -62,12 +62,12 @@ Item {
   // Exact row width even while collapsed (row hidden), preventing any 1-frame
   // jump on unfold or preview placement.
   readonly property int fullWidth: Fit.rowWidth(dockWindow.fit, count, pinnedCount)
-  readonly property int stackWidth: Fit.stackWidth(dockWindow.iconSize, dockWindow.gap, count)
+  readonly property int stackWidth: Fit.stackWidth(dockWindow.fit, count)
   readonly property int extraWidth: Math.max(0, fullWidth - stackWidth)
   readonly property real rowWidth: (dockWindow.gridDragging || changing) && row.visible && row.naturalLength > 0 ? row.naturalLength : fullWidth
-  readonly property real length: labelBox.length + content.length + pad * 2
+  readonly property real length: Fit.sectionWidth(dockWindow.fit, labelBox.length, content.length)
   // The preview takes its final position before a folded stack expands.
-  readonly property real openLength: labelBox.length + rowWidth + pad * 2
+  readonly property real openLength: Fit.sectionWidth(dockWindow.fit, labelBox.length, rowWidth)
   width: vertical ? dockWindow.slotSize : length
   height: vertical ? length : dockWindow.slotSize
 
@@ -247,8 +247,8 @@ Item {
       Text {
         id: label
         readonly property rect tight: digit.tightBoundingRect
-        x: parent.width / 2 - (tight.x + tight.width / 2)
-        y: parent.height / 2 - (baselineOffset + tight.y + tight.height / 2)
+        x: parent.width / 2 + sec.dockWindow.iconOffsetX - (tight.x + tight.width / 2)
+        y: parent.height / 2 + sec.dockWindow.iconOffsetY - (baselineOffset + tight.y + tight.height / 2)
         textFormat: Text.PlainText
         text: Model.spaceSlot(sec.ws)
         font.pixelSize: sec.dockWindow.fit.font
@@ -397,26 +397,22 @@ Item {
           Item {
             id: splitSlot
             visible: cell.split
-            width: sec.vertical ? sec.dockWindow.slotSize : 1
-            height: sec.vertical ? 1 : sec.dockWindow.slotSize
+            width: sec.vertical ? sec.dockWindow.slotSize : sec.dockWindow.fit.splitWidth
+            height: sec.vertical ? sec.dockWindow.fit.splitWidth : sec.dockWindow.slotSize
             Rectangle {
               readonly property int span: Math.round(sec.dockWindow.slotSize * 0.45)
+              readonly property real start: sec.dockWindow.fit.splitOffset
               readonly property var line: {
                 const w = sec.dockWindow
                 return cell.split ? Model.hairline(w.sectionsStart + w.along(sec) + w.along(content)
-                  + w.along(cell) + w.along(splitSlot), w.pixelScale) : w._unitLine
+                  + w.along(cell) + w.along(splitSlot) + start, w.pixelScale) : w._unitLine
               }
-              x: sec.vertical ? Math.round((parent.width - width) / 2) : line.offset
-              y: sec.vertical ? line.offset : Math.round((parent.height - height) / 2)
+              x: sec.vertical ? Math.round((parent.width - width) / 2) : start + line.offset
+              y: sec.vertical ? start + line.offset : Math.round((parent.height - height) / 2)
               width: sec.vertical ? span : line.width
               height: sec.vertical ? line.width : span
               color: sec.dividerColor
             }
-          }
-          Item {
-            visible: cell.split
-            width: sec.vertical ? 1 : sec.dockWindow.fit.splitGap
-            height: sec.vertical ? sec.dockWindow.fit.splitGap : 1
           }
           AppIcon {
             id: appIcon

@@ -6,6 +6,9 @@ const src = readFileSync(new URL("../DockFit.js", import.meta.url), "utf8").repl
 const module = { exports: {} }
 new Function("module", src)(module)
 const Fit = module.exports
+const model = { exports: {} }
+new Function("module", readFileSync(new URL("../Model.js", import.meta.url), "utf8").replace(".pragma library", ""))(model)
+const { minimizedGroup } = model.exports
 
 function group(key, count, options = {}) {
   return { key, count, digits: key.length * 0.7, pins: 0, folded: false, visit: -1,
@@ -15,7 +18,7 @@ function group(key, count, options = {}) {
 function input(available, options = {}) {
   return {
     available, size: 36, scale: 1, md: 6, sm: 4, xs: 3, hot: "",
-    button: false, trash: false, folders: 0, drives: 0, minimized: 0,
+    button: false, trash: false, folders: 0, drives: 0, minimized: minimizedGroup(0, -1),
     sections: [group("1", 4, { active: true, pins: 2 }), group("2", 3)],
     shelf: group("shelf", 0), tailnet: group("tailnet", 0),
     ...options
@@ -24,17 +27,17 @@ function input(available, options = {}) {
 
 test("unconstrained geometry includes every gap, separator, label and stack", () => {
   const p = Fit.plan(input(4000, {
-    button: true, folders: 2, drives: 2, minimized: 2, trash: true, shelf: group("shelf", 2),
+    button: true, folders: 2, drives: 2, minimized: minimizedGroup(2, -1), trash: true, shelf: group("shelf", 2),
     tailnet: group("tailnet", 3, { folded: true })
   }))
   const row = n => n * 48 + (n - 1) * 6
-  const sections = (20 + 8) * 2 + row(4) + 4 + row(3) + 3
-  const strip = [48, 1, row(2), 1, sections, 1, 48, 48, 1, 48, 1, 48, 48, 1, row(2), 1, 48]
+  const sections = (20 + 4) * 2 + row(4) + (9 - 6) + row(3) + 3
+  const strip = [48, 1, row(2), 1, sections, 1, 48, 48, 1, 48, 1, 48, 48, 1, row(2) + 6, 1, 48]
   assert.equal(p.width, 8 + strip.reduce((a, b) => a + b) + (strip.length - 1) * 4)
   assert.equal(p.level, 0)
   assert.deepEqual(p.ids, ["1", "2"])
-  assert.equal(Fit.stackWidth(36, 4, 3), 60)
-  assert.equal(Fit.stackWidth(36, 4, 12), Fit.stackWidth(36, 4, 3))
+  assert.equal(Fit.stackWidth(p, 3), 68)
+  assert.equal(Fit.stackWidth(p, 12), Fit.stackWidth(p, 3))
 })
 
 function densityInput(density, options = {}) {
@@ -42,6 +45,28 @@ function densityInput(density, options = {}) {
   const spacing = Fit.spacing(density, i.sm, i.md)
   return { ...i, compact: spacing.compact, md: spacing.inset, sm: spacing.gap }
 }
+
+test("folded rows and pin dividers use the current slot margins at every density", () => {
+  for (const density of ["relaxed", "compact", "dense"]) {
+    const i = densityInput(density, { size: 37, md: 9, sm: 5 })
+    for (const available of [2000, 360, 170]) {
+      const p = Fit.plan({ ...i, available })
+      const small = Math.round(p.size * 0.82)
+      assert.equal(Fit.stackWidth(p, 0), 0)
+      for (const count of [1, 2, 3, 10]) {
+        const art = small + Math.round(small * 0.42) * (Math.min(count, 3) - 1)
+        assert.equal(Fit.stackWidth(p, count) - art, p.slot - p.size)
+      }
+      assert.equal(Fit.rowWidth(p, 2, 1), 2 * p.slot + 2 * p.gap + 1)
+      assert.equal(p.iconGap + p.splitOffset, p.gap)
+      assert.equal(Fit.sectionWidth(p, 20, 0), 20 + 2 * p.gap)
+      assert.equal(Fit.sectionWidth(p, 20, p.slot), 20 + p.gap + p.slot)
+    }
+  }
+  const wide = Fit.plan(input(2000, { md: 13, sm: 2 }))
+  assert.ok(wide.splitWidth >= 1)
+  assert.equal(wide.iconGap + wide.splitOffset, wide.splitWidth - 1 - wide.splitOffset)
+})
 
 test("compact matches Omarchy's icon pitch before space runs out", () => {
   const loose = Fit.plan(densityInput("relaxed"))
@@ -67,6 +92,14 @@ test("extra compact trims slots and all four edges without shrinking the artwork
   }
 })
 
+test("tiny theme spacing still leaves room for the icon and its window mark", () => {
+  for (const density of ["relaxed", "compact", "dense"]) {
+    const p = Fit.plan(densityInput(density, { md: 1 }))
+    assert.equal(p.size, 36)
+    assert.equal(p.inset, 4)
+  }
+})
+
 test("spacing, idle folds, smaller icons, then overflow, in order", () => {
   const full = Fit.plan(input(2000))
   const tight = Fit.plan(input(full.width - 1))
@@ -86,16 +119,55 @@ test("spacing, idle folds, smaller icons, then overflow, in order", () => {
   assert.deepEqual(less.ids, ["1", "2"])
 })
 
+test("three minimized windows form one stack, with the full row reachable on hover", () => {
+  const tray = (count, visit = -1, hot = "", available = 2000) =>
+    input(available, { sections: [], minimized: minimizedGroup(count, visit), hot })
+  for (const n of [1, 2, 3, 10]) {
+    const p = Fit.plan(tray(n))
+    assert.equal(p.rows.minimized.count, n)
+    assert.equal(p.rows.minimized.folded, n >= 3)
+    assert.equal(p.width, 3 * p.gap + 1 + 6 + (n >= 3 ? Fit.stackWidth(p, 3) : Fit.rowWidth(p, n)))
+    const open = Fit.plan(tray(n, 0, "minimized"), p)
+    assert.equal(open.rows.minimized.folded, false)
+    assert.equal(open.width, 3 * p.gap + 1 + 6 + Fit.rowWidth(open, n))
+  }
+  assert.equal(Fit.plan(tray(2, -1, "", 55)).rows.minimized.folded, false)
+  assert.equal(Fit.plan(tray(8, 0, "shelf", 110)).rows.minimized.folded, true)
+})
+
+test("overflow keeps a minimized stack whole and gives hovered cards priority", () => {
+  const crowded = (available, open) => input(available, {
+    minimized: minimizedGroup(20, open ? 0 : -1), hot: open ? "minimized" : "",
+    sections: [group("1", 10, { active: true })], button: true, trash: true
+  })
+  for (let w = 1; w <= 1200; w += 7) {
+    const folded = Fit.plan(crowded(w, false))
+    assert.ok([0, 20].includes(folded.rows.minimized.count))
+    const i = crowded(w, true)
+    const p = Fit.plan(i, folded)
+    assert.ok(p.width <= w)
+    assert.equal(p.rows.minimized.folded, false)
+    const shown = p.rows.minimized.count
+    if (w >= 100) assert.ok(shown >= 1)
+    if (w >= 150) assert.ok(p.rows["1"].count >= 1)
+    const hidden = Fit.hidden(i, p).filter(e => e.kind === "minimized")
+    assert.equal(hidden.length + shown, 20)
+    assert.ok(hidden.every((e, n) => e.index === n + shown))
+  }
+})
+
 test("fold animations reserve the full row width even at normal spacing", () => {
   const i = input(2000, {
     sections: [group("1", 3, { folded: true, pins: 2 })],
     shelf: group("shelf", 3, { folded: true }),
-    tailnet: group("tailnet", 4, { folded: true })
+    tailnet: group("tailnet", 4, { folded: true }),
+    minimized: minimizedGroup(5, -1)
   })
   const p = Fit.plan(i)
-  const full = p.width + Fit.rowWidth(p, 3, 2) - Fit.stackWidth(p.size, i.sm, 3)
-    + Fit.rowWidth(p, 3) - Math.max(p.slot, Fit.stackWidth(p.size, i.sm, 3))
+  const full = p.width + Fit.rowWidth(p, 3, 2) - Fit.stackWidth(p, 3)
+    + Fit.rowWidth(p, 3) - Math.max(p.slot, Fit.stackWidth(p, 3))
     + Fit.rowWidth(p, 4) - p.slot
+    + Fit.rowWidth(p, 5) - Fit.stackWidth(p, 5)
   for (const available of [full, full - 1]) {
     const state = { ...i, available }
     const plan = Fit.plan(state)
@@ -144,7 +216,7 @@ test("every hidden app, number, folder, drive, device and control is reachable e
     for (let w = 1; w <= 3800; w += 17) {
       const i = input(w, {
         scale, size: Math.round(50 * scale), md: Math.round(7 * scale), sm: Math.round(4 * scale),
-        button: true, folders: 6, drives: 5, minimized: 4, trash: true, hot: "tailnet",
+        button: true, folders: 6, drives: 5, minimized: minimizedGroup(4, -1), trash: true, hot: "tailnet",
         sections: Array.from({ length: 12 }, (_, n) =>
           group(String(n + 1), n, { pins: n >> 1, active: n === 7, folded: n === 3 })),
         shelf: group("shelf", 11), tailnet: group("tailnet", 9, { visit: 0 })
@@ -157,12 +229,12 @@ test("every hidden app, number, folder, drive, device and control is reachable e
       assert.equal(p.overflow, !!hidden.length)
       assert.equal(new Set(hidden.map(e => JSON.stringify(e))).size, hidden.length)
       assert.equal(hidden.filter(e => e.kind === "workspace").length + p.ids.length, i.sections.length)
-      for (const g of i.sections.concat(i.shelf, i.tailnet)) {
+      for (const g of i.sections.concat(i.shelf, i.tailnet, i.minimized)) {
         const hiddenItems = hidden.filter(e => e.key === g.key && e.index !== undefined)
         assert.equal(p.rows[g.key].count + hiddenItems.length, g.count)
         assert.ok(hiddenItems.every((e, n) => e.index === p.rows[g.key].count + n))
       }
-      for (const [kind, field] of [["button", "button"], ["trash", "trash"], ["folder", "folders"], ["drive", "drives"], ["minimized", "minimized"]])
+      for (const [kind, field] of [["button", "button"], ["trash", "trash"], ["folder", "folders"], ["drive", "drives"]])
         assert.equal(hidden.filter(e => e.kind === kind).length + Number(p[field]), Number(i[field]))
     }
   }

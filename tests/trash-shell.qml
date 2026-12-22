@@ -26,6 +26,8 @@ ShellRoot {
     property int popOrigin: Item.Bottom
     property int slotSize: 40
     property int iconSize: 32
+    property int iconOffset: 2
+    property var iconMetrics: null
     property bool iconDragging: false
     property var hovered
     property int menuWs

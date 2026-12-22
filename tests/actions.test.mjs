@@ -65,11 +65,12 @@ test("all file drop targets reject oversized selections as a unit", () => {
 const actionBodies = (() => {
   const src = source("Spacedock.qml")
   return ["goTo", "drop", "setPins", "pinnedAt", "moveWindows", "pin", "quit",
-    "savePin", "syncPinMoves", "rejectPinMoves", "reorderWorkspaces"].map(name => {
+    "savePin", "syncPinMoves", "rejectPinMoves", "reorderWorkspaces", "activateInSection",
+    "activateOnShelf", "activateSpace", "restoreMinimized"].map(name => {
     const start = src.indexOf("  function " + name + "(")
     assert.notEqual(start, -1)
     return [name, new Function("root", "Model", "settings", "Hyprland", "pinTimeout", "Date",
-      "return " + src.slice(start, src.indexOf("\n  }", start) + 4))]
+      "scheduleNoAnimUnset", "placeRefresh", "return " + src.slice(start, src.indexOf("\n  }", start) + 4))]
   })
 })()
 
@@ -86,9 +87,38 @@ function actions() {
   const hyprland = { dispatch: cmd => commands.push(cmd) }
   const clock = { now: () => now }
   for (const [name, compile] of actionBodies)
-    root[name] = compile(root, M, settings, hyprland, pinTimeout, clock)
+    root[name] = compile(root, M, settings, hyprland, pinTimeout, clock, () => {}, { restart() {} })
   return { root, saves, commands, pinTimeout, advance(ms) { now += ms; root.syncPinMoves() } }
 }
+
+test("a pin on a different workspace restores just its window and leaves the special workspace hidden", () => {
+  const { root, commands } = actions()
+  root.activeWs = 2
+  root.launch = () => assert.fail("launched an already minimized app")
+  const sequence = (...items) => Object.assign(Object.create(Array.prototype), items, { length: items.length })
+  const values = ["music", "term", "music"].map((appId, i) => ({
+    address: "a" + i, wayland: { appId }, workspace: { name: "special:minimized" },
+    lastIpcObject: { tags: sequence("omarchy-minimized-from-" + (i === 2 ? 6 : 5)), size: sequence(900, 600) }
+  }))
+  const mapped = new Function("root", "Hyprland", "Model",
+    source("Spacedock.qml").match(/property var mappedWindows: \{([\s\S]*?)\n  \}/)[1])
+  root.minimizedWindows = mapped({windowKey: id => id}, {toplevels: {values}}, M)
+  assert.deepEqual(root.minimizedWindows.map(w => w.originWs), [5, 5, 6])
+  assert.deepEqual(root.minimizedWindows[0].size, [900, 600])
+  const item = { key: "music", pinned: true, windows: [], here: [] }
+  root.activateInSection(item, 5)
+  assert.ok(commands.every(c => c.includes('window = "address:0xa0"')))
+  assert.equal(commands.filter(c => c.includes("window.move")).length, 1)
+  assert.ok(commands.some(c => c.includes('workspace = "5", follow = false')))
+  assert.ok(commands.some(c => c.includes('tag = "-omarchy-minimized-from-5"')))
+  commands.length = 0
+  root.activateOnShelf(item)
+  assert.ok(commands.some(c => c.includes('workspace = "2", follow = false')))
+  assert.ok(commands.every(c => c.includes('window = "address:0xa0"')))
+  commands.length = 0
+  root.activateSpace({ id: 5, running: false, items: [item, {key:"term", pinned:true}] })
+  assert.deepEqual(commands, ['hl.dsp.focus({ workspace = "5" })'])
+})
 
 test("navigation accepts high positive workspace ids without accepting invalid targets", () => {
   const { root, commands } = actions()

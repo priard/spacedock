@@ -47,6 +47,21 @@ function canVisit(id) {
 // `omarchy-minimized-from-<id>` so they can return where they came from.
 var MINIMIZED_WORKSPACE = "special:minimized"
 var MINIMIZED_THUMBS = 8
+var MINIMIZED_THUMB_SIZE = 128
+
+// Hyprland's lastIpcObject supplies Qt sequences, including tags and size.
+// Copy them before retaining them across a refresh of the IPC object.
+function ipcList(value) {
+  return Array.isArray(value) || value instanceof Array ? Array.from(value) : []
+}
+
+// One or two windows stay separate even under pressure. A visited stack
+// stays open until the pointer leaves the dock or another row needs room.
+function minimizedGroup(count, visit) {
+  var foldable = count >= 3
+  return { key: "minimized", extra: true, count: count, visit: visit,
+           foldable: foldable, folded: foldable && visit < 0 }
+}
 
 function isMinimizedWorkspace(name) {
   return String(name || "") === MINIMIZED_WORKSPACE
@@ -83,15 +98,10 @@ function minimizedTooltip(appName, title) {
   return win || app
 }
 
-// Fit a miniature window card inside an iconSize square while preserving the
-// window's approximate shape without becoming too narrow or flat to read.
-function minimizedCardSize(windowSize, iconSize) {
-  var s = typeof iconSize === "number" && isFinite(iconSize) && iconSize > 0 ? iconSize : 36
-  var w = Array.isArray(windowSize) && windowSize[0] > 0 ? windowSize[0] : 16
-  var h = Array.isArray(windowSize) && windowSize[1] > 0 ? windowSize[1] : 10
-  var ratio = Math.max(0.62, Math.min(1.55, w / h))
-  if (ratio >= 1) return { width: Math.round(s), height: Math.max(12, Math.round(s / ratio)) }
-  return { width: Math.max(12, Math.round(s * ratio)), height: Math.round(s) }
+// Every minimized card shares a 16:10 frame, including icon-only cards.
+function minimizedCardSize(iconSize) {
+  var width = typeof iconSize === "number" && isFinite(iconSize) && iconSize > 0 ? Math.round(iconSize) : 36
+  return { width: width, height: Math.round(width * 10 / 16) }
 }
 
 // Re-verify a minimized window by its Wayland handle before acting on it.
@@ -540,6 +550,18 @@ function nextWindow(list) {
   return list[0]
 }
 
+// Use the same window order as nextWindow. The last solid mark covers
+// overflow, leaving room for a minimized pin's hollow mark.
+function windowIndicators(windows, minimized) {
+  var solid = Math.min(windows.length, minimized ? 2 : 3)
+  var focused = windows.findIndex(function(w) { return w.focused })
+  return {
+    count: solid + (minimized ? 1 : 0),
+    barIndex: Math.min(focused, solid - 1),
+    hollowIndex: minimized ? solid : -1
+  }
+}
+
 // Read titles only when opening a menu. Title changes in a busy terminal
 // should not rebuild every section. Retain the handle to identify the window
 // even if another window takes its address while the menu is open.
@@ -590,6 +612,41 @@ function menuSectionChecks(entries) {
     start = end
   }
   return out
+}
+
+// Measure an aspect-fitted RGBA sample, ignoring faint shadows. Return
+// offsets in fractions of the icon box so a stack can reuse the same fit.
+function iconOptics(pixels, width, height) {
+  var side = Math.max(width, height)
+  var left = side, top = side, right = 0, bottom = 0
+  var area = 0, sumX = 0, sumY = 0
+  for (var y = 0, i = 3; y < height; y++) {
+    for (var x = 0; x < width; x++, i += 4) {
+      var alpha = pixels[i]
+      if (alpha < 48) continue
+      left = Math.min(left, x)
+      top = Math.min(top, y)
+      right = Math.max(right, x + 1)
+      bottom = Math.max(bottom, y + 1)
+      area += alpha
+      sumX += (x + 0.5) * alpha
+      sumY += (y + 0.5) * alpha
+    }
+  }
+  if (!area) return null
+
+  // A solid square looks heavier than a circle of the same width. Balance
+  // the longest side with the side of a square covering the same area.
+  var span = Math.max(right - left, bottom - top)
+  var weight = (span + Math.sqrt(area / 255)) / 2
+  var scale = Math.min(1.3, 0.78 * side / weight, 0.9 * side / span)
+  function offset(mid, sum, length) {
+    // Let the centre of mass nudge the outline's centre, keeping even
+    // lopsided shapes inside the space reserved for the artwork.
+    var nudge = Math.max(-0.04, Math.min(0.04, (mid - sum / area) * scale / (4 * side)))
+    return (length / 2 - mid) * scale / side + nudge
+  }
+  return { scale: scale, dx: offset((left + right) / 2, sumX, width), dy: offset((top + bottom) / 2, sumY, height) }
 }
 
 // Names an app's icon may go by in an Omarchy icon set, best first: its own
@@ -2134,6 +2191,7 @@ function deviceArt(glyph, pal) {
 }
 
 if (typeof module !== "undefined") module.exports = {
+  iconOptics: iconOptics,
   trashCount: trashCount, trashArt: trashArt,
   driveArt: driveArt, parseDrives: parseDrives, DRIVE_ICON: DRIVE_ICON,
   deviceArt: deviceArt, TAILNET_FOLDS: TAILNET_FOLDS, tailnetFolded: tailnetFolded, parseTailnet: parseTailnet, currentPeer: currentPeer, osGlyph: osGlyph,
@@ -2142,7 +2200,8 @@ if (typeof module !== "undefined") module.exports = {
   parsePluginEnabled: parsePluginEnabled, hideDockOnSetup: hideDockOnSetup,
   omarchyDockState: omarchyDockState, omarchyDockPlan: omarchyDockPlan,
   MINIMIZED_WORKSPACE: MINIMIZED_WORKSPACE, MINIMIZED_THUMBS: MINIMIZED_THUMBS,
-  isMinimizedWorkspace: isMinimizedWorkspace, minimizedOrigin: minimizedOrigin, minimizedOriginTags: minimizedOriginTags,
+  MINIMIZED_THUMB_SIZE: MINIMIZED_THUMB_SIZE, ipcList: ipcList, clip: clip,
+  minimizedGroup: minimizedGroup, isMinimizedWorkspace: isMinimizedWorkspace, minimizedOrigin: minimizedOrigin, minimizedOriginTags: minimizedOriginTags,
   minimizedTooltip: minimizedTooltip, minimizedCardSize: minimizedCardSize, liveMinimized: liveMinimized,
   minimizedMatch: minimizedMatch,
   pinMove: pinMove, trackPinMoves: trackPinMoves,
@@ -2152,7 +2211,7 @@ if (typeof module !== "undefined") module.exports = {
   workspacePath: workspacePath, rotateSlots: rotateSlots, workspaceGap: workspaceGap,
   SLOTS: SLOTS, spaceBlock: spaceBlock, spaceSlot: spaceSlot, parseMonitorBlocks: parseMonitorBlocks, monitorBlock: monitorBlock,
   spaceIds: spaceIds, buildSections: buildSections, shelfItems: shelfItems, pinnedCount: pinnedCount, nextWindow: nextWindow,
-  windowChoices: windowChoices, menuSectionChecks: menuSectionChecks, updateAttention: updateAttention, windowUrgency: windowUrgency,
+  windowIndicators: windowIndicators, windowChoices: windowChoices, menuSectionChecks: menuSectionChecks, updateAttention: updateAttention, windowUrgency: windowUrgency,
   monitorArea: monitorArea, coversEdge: coversEdge, availablePositions: availablePositions, dockPosition: dockPosition, outputAwake: outputAwake, scratchpadOpen: scratchpadOpen,
   outputPresent: outputPresent, monitorLocked: monitorLocked, previewOutputsAwake: previewOutputsAwake,
   fitSize: fitSize, previewCaptures: previewCaptures,

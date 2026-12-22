@@ -85,8 +85,9 @@ PanelWindow {
 
   // The dragged app or folder under the pointer. Pulled off the dock, it
   // shrinks and dims: let go now and it is unpinned.
-  Image {
+  SmoothIcon {
     id: dragGhost
+    metrics: dockWindow.iconMetrics
     visible: dockWindow.iconDragging
     x: overlay.dockXOffset + dockWindow.dragAt.x - width / 2
     y: overlay.dockYOffset + dockWindow.dragAt.y - height / 2

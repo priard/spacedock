@@ -117,6 +117,7 @@ Item {
   }
 
   SmoothIcon {
+    metrics: icon.dockWindow.iconMetrics
     anchors.centerIn: parent
     width: icon.dockWindow.iconSize
     height: width
@@ -125,8 +126,8 @@ Item {
     scale: icon.highlighted || (icon.hovered && icon.dock.config.hover === "scale") ? 1.15 : 1
     transformOrigin: icon.dockWindow.popOrigin
     property real lift: icon.hovered && icon.dock.config.hover === "lift" ? Math.round(width * 0.18) : 0
-    anchors.horizontalCenterOffset: lift * icon.dockWindow.inwardX
-    anchors.verticalCenterOffset: lift * icon.dockWindow.inwardY
+    anchors.horizontalCenterOffset: (icon.dockWindow.iconOffset + lift) * icon.dockWindow.inwardX
+    anchors.verticalCenterOffset: (icon.dockWindow.iconOffset + lift) * icon.dockWindow.inwardY
     Behavior on lift { NumberAnimation { duration: icon.dock.duration(140); easing.type: Easing.OutCubic } }
     Behavior on scale { NumberAnimation { duration: icon.dock.duration(120); easing.type: Easing.OutCubic } }
   }

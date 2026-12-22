@@ -179,14 +179,18 @@ Read about the [workspace model](docs/concept.md) and
 
 - **Sections.** Each workspace with pinned apps or windows (and the one in
   front) gets a section: its label, the apps pinned to it, then the apps
-  running there unpinned. A dot per window; the focused one is a bar.
+  running there unpinned. Each app shows up to three dots in window
+  cycling order. The focused window's dot stretches into a bar. If there
+  are more windows, they share the last solid dot. A hollow dot for
+  minimized windows takes one of the three spots.
   Omarchy gives every monitor its own block of ten workspaces, so the dock
   on each monitor shows that block, numbered 1–10 as on the bar and as
   Super + number counts them.
 - **Pinned to a workspace.** Clicking an app in a section brings its window
   forward (again: the next one), or goes to that workspace and starts it there.
-- **Workspace as a set.** Clicking the label of a workspace where nothing runs
-  goes there and starts all of its pinned apps.
+- **Workspace as a set.** Click an empty workspace’s label to go there
+  and start its pinned apps. Apps minimized from that workspace stay
+  minimized and Spacedock skips launching a second copy.
 - **Reorder workspaces.** Drag a number and the other sections slide
   aside. Drop **4** before **1** to make it the new **1**. Workspaces
   **1–3** shift to **2–4** with their windows, pins and saved Omarchy
@@ -203,23 +207,33 @@ Read about the [workspace model](docs/concept.md) and
   you choose one to focus or minimize. A section lists only its own windows.
   The shelf lists windows across workspaces with their numbers.
 - **Minimized windows.** Windows parked on Omarchy's `special:minimized`
-  workspace appear as static miniature cards beside Trash (hidden when none
-  are minimized, and reachable in **»** when space runs out). Hover for the
-  app name and window title, click to restore on the current workspace, or
+  workspace appear as 16:10 cards beside Trash. Each snapshot is centred
+  and cropped to fill its card without stretching. Three or more
+  windows fold into one stack. Hover over the stack or click it to spread
+  the cards out. The stack folds again when you leave the dock. Open **»**
+  for any cards that don't fit. Hover over a card for the app name and
+  window title, click to restore on the current workspace, or
   right-click to restore here, return to the original workspace, or close.
-  Clicking a pinned app in its workspace (or on the shelf) restores its
-  matching minimized window instead of launching a duplicate.
-  Each miniature captures a single frame once Hyprland confirms both outputs
-  are awake and the session is unlocked. While the tray is visible, the dock
+  A hollow dot under a pin marks a minimized window. When the pin has
+  no open window on its workspace, click it to restore one there.
+  A shelf pin uses the current workspace. Right-click either pin for
+  the same restore choices as the card.
+  Restoring elsewhere leaves the pin in place and shows the running window
+  on its new workspace.
+  Spacedock keeps up to eight snapshots per dock in memory, each at most
+  128 pixels on its longest side. Later cards show app icons. Adding another
+  window or folding the stack preserves existing snapshots. Each capture
+  waits for Hyprland to confirm both outputs are awake and the session is
+  unlocked. While the tray is visible, the dock
   rechecks once per second. A lock, sleep, unknown state or a reply older than
   two seconds releases the frame. Hidden trays release it too. Turn off
   **Settings → Workspaces → Minimized window thumbnails** to use icon cards. Right-click any running app to minimize it, run
   `omarchy-shell spacedock minimize` for the focused window, or choose
-  **Settings → Behavior → Omarchy dock → Minimize only** (disables the
+  **Settings → Behavior → Omarchy dock → Plugin disabled** (disables the
   built-in `omarchy.dock` plugin and keeps Omarchy's dock background clear so
   Hyprland blur settings stay intact) so floating titlebar `−` buttons and
   `Super + M` minimize directly into Spacedock without showing a second dock.
-  Setting **Omarchy dock** to **Off** runs `omarchy dock visibility off`, which
+  Setting **Omarchy dock** to **Hidden** runs `omarchy dock visibility off`, which
   also restores any windows currently minimized on `special:minimized`.
 - **Collapse.** Sections other than the one in front fold into a small stack
   and open out when you rest the pointer on them or go to the workspace.
@@ -338,6 +352,9 @@ Read about the [workspace model](docs/concept.md) and
   Corners also control the workspace highlight and the running indicators.
 - **Icons.** Adjust icon size, hover effects and attention cues. Choose a
   set just for the dock or follow Omarchy's selection under Look → Icons.
+  Spacedock centres visible artwork within the selected size and adjusts
+  for transparent margins. Solid squares appear slightly narrower than
+  circles so they look similar in size.
   Folders and Trash use Omarchy's app icon palette, with a contrasting
   outline when the main colour blends into the wallpaper.
   Papercraft gives Spotify dark waves in the dock while preserving
