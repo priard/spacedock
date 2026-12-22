@@ -27,7 +27,7 @@ Item {
   property var missing: Object.create(null)
   property var replaced: Object.create(null)
   // Desktop ids of the apps that declare they only ever have one window.
-  property var singleWindow: ({})
+  property var singleWindow: Object.create(null)
   Component.onCompleted: singles.submit(singles.search, "single")
   signal entriesUpdated()
   signal watchInvalidated()
@@ -42,12 +42,14 @@ Item {
   // shortcut: an override that drops the key from a lower-priority launcher is ignored, read them in XDG order if one ever matters.
   LatestProcess {
     id: singles
-    readonly property var search: ["timeout", "6", "grep", "-RlsE", "-D", "skip", "--include=*.desktop",
-      "^(SingleMainWindow|X-GNOME-SingleWindow)=true", "--"].concat(catalog.directories)
+    readonly property int limit: 65536
+    readonly property var search: ["/usr/bin/timeout", "-k", "1", "6", "/usr/bin/bash", "-c",
+      "/usr/bin/grep -RlsE -D skip --include='*.desktop' '^(SingleMainWindow|X-GNOME-SingleWindow)=true' -- \"${@:2}\""
+      + " | /usr/bin/head -c \"$1\"", "bash", String(limit + 1)].concat(catalog.directories)
     stdout: StdioCollector {
       onStreamFinished: {
-        var found = {}
-        text.split("\n").forEach(function(path) {
+        var found = Object.create(null)
+        if (text.length <= singles.limit) text.split("\n").forEach(function(path) {
           if (path) found[path.slice(path.lastIndexOf("/") + 1, -8)] = true
         })
         catalog.singleWindow = found
