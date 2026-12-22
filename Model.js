@@ -2038,6 +2038,20 @@ function dockDivider(surface) {
   return { r: stroke.r, g: stroke.g, b: stroke.b, a: sa }
 }
 
+// The current workspace's fill when no dock card lies under it: kept as it is
+// where it stands off the wallpaper, else shifted toward the wallpaper's own
+// tonal stroke by the least step that does.
+function workspacePill(fill, wallpaper) {
+  var stroke = surfaceStroke(wallpaper).color
+  var c = fill
+  for (var i = 0; i <= 50; i++) {
+    c = mix(fill, stroke, i / 50)
+    c.a = fill.a
+    if (contrast(over(c, wallpaper), wallpaper) >= 1.25) break
+  }
+  return c
+}
+
 // Snap a 1 px logical divider to an exact device-pixel column centred on its
 // slot so fractional scales never draw neighbouring dividers at uneven widths.
 function hairline(globalX, scale) {
@@ -2196,7 +2210,7 @@ if (typeof module !== "undefined") module.exports = {
   trashCount: trashCount, trashArt: trashArt,
   driveArt: driveArt, parseDrives: parseDrives, DRIVE_ICON: DRIVE_ICON,
   deviceArt: deviceArt, TAILNET_FOLDS: TAILNET_FOLDS, tailnetFolded: tailnetFolded, parseTailnet: parseTailnet, currentPeer: currentPeer, osGlyph: osGlyph,
-  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, hairline: hairline,
+  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, workspacePill: workspacePill, hairline: hairline,
   omarchyDockModes: omarchyDockModes, OMARCHY_DOCK_CHOICES: OMARCHY_DOCK_CHOICES, omarchyDockMode: omarchyDockMode, omarchyDockBackgroundRestore: omarchyDockBackgroundRestore, omarchyPins: omarchyPins,
   parsePluginEnabled: parsePluginEnabled, hideDockOnSetup: hideDockOnSetup,
   omarchyDockState: omarchyDockState, omarchyDockPlan: omarchyDockPlan,

@@ -406,8 +406,11 @@ Item {
   }
   // Without a dock card, give just the current workspace a tinted surface.
   // Its label and running marks sit on that surface, not on the wallpaper.
-  readonly property color workspaceFill: Util.alpha(Qt.tint(Commons.Color.popups.background,
-    Util.alpha(Commons.Color.accent, 0.09)), 0.54)
+  readonly property color workspaceFill: {
+    var c = Model.workspacePill(Util.alpha(Qt.tint(Commons.Color.popups.background,
+      Util.alpha(Commons.Color.accent, 0.09)), 0.54), root.backdrop)
+    return Qt.rgba(c.r, c.g, c.b, c.a)
+  }
   readonly property QtObject workspaceInk: QtObject {
     readonly property var surface: Model.over(root.workspaceFill, root.backdrop)
     readonly property color text: root.readable(Commons.Color.foreground, surface, 4.5)

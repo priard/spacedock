@@ -14,6 +14,8 @@ All notable changes to Spacedock. The format follows
   their outline, even in stacks. Rounded corners use a radius of at most
   2 px. Hovering uses only the selected icon effect, without an extra
   coloured outline.
+- With **Background → None**, the active workspace's highlight now stands out
+  from the wallpaper instead of blending into a similar tone.
 
 ## [0.16.1] - 2026-12-22
 

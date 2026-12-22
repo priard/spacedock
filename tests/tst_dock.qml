@@ -1516,6 +1516,7 @@ Item {
       var sec = w.workspaceDrag.sections.itemAt(0)
       compare(w.blurRegion.card, sec.highlight)
       compare(sec.highlight.color, fake.workspaceFill)
+      compare(sec.highlight.radius, fake.radius)
       compare(sec.highlight.border.width, 0)
       w.dropTarget = sec.key
       compare(sec.highlight.border.width, 0)

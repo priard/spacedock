@@ -870,6 +870,20 @@ test("dockBorder adapts its tone to light, dark, opaque and bare docks", () => {
   assert.ok(M.contrast(darkDivSeen, darkSurface) >= 1.32 && M.contrast(darkDivSeen, darkSurface) < 1.5)
 })
 
+test("workspacePill stands off any wallpaper and keeps a fill that already does", () => {
+  const seen = (fill, wall) => M.contrast(M.over(M.workspacePill(fill, wall), wall), wall)
+  const cream = { ...M.parseCss("#f6e8db"), a: 0.54 }, ink = { ...M.parseCss("#1a1b26"), a: 0.54 }
+  for (const wall of ["#fde5c0", "#ffffff", "#808080", "#16161e", "#000000"].map(M.parseCss)) {
+    for (const fill of [cream, ink]) {
+      assert.ok(seen(fill, wall) >= 1.249, `${seen(fill, wall)}`)
+      assert.equal(M.workspacePill(fill, wall).a, 0.54)
+    }
+  }
+  const dark = M.parseCss("#16161e")
+  const kept = M.workspacePill(cream, dark)
+  assert.deepEqual([kept.r, kept.g, kept.b], [cream.r, cream.g, cream.b])
+})
+
 test("hairline snaps 1 px dividers to identical device-pixel widths at fractional scales", () => {
   for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.5]) {
     const expectedPhys = Math.max(1, Math.round(scale))
