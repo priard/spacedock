@@ -148,7 +148,7 @@ Item {
       // Replacing peers can leave a newly created Row waiting for polish
       // even when the dock's overall width did not change.
       var group = child(w, item => item instanceof TailnetGroup)
-      waitUntil(function() { return device(group, 1).x === w.slotSize + w.iconGap })
+      waitUntil(function() { return device(group, 1).x === w.cellSize })
     }
     function cleanup() {
       w.cancelDrag()
@@ -348,7 +348,7 @@ Item {
       var right = peer.mapToItem(file.parent, peer.width, 0).x
       dragTo(peer)
       // C moves over the pointer, but still extends beyond B's old edge.
-      w.width -= 2 * (w.iconGap + Math.round(peer.width * 0.75))
+      w.width -= 2 * Math.round(peer.width * 0.75)
       wait(40)
       var next = device(group, 2)
       verify(next.contains(next.mapFromItem(file, 0, 0)))
@@ -539,7 +539,7 @@ Item {
       dragTo(peer)
       verify(peer.dropOver)
       // The window moves its centred contents one slot to the left.
-      w.width -= 2 * (w.slotSize + w.iconGap)
+      w.width -= 2 * (w.cellSize)
       wait(30)
       verify(device(group, 2).contains(device(group, 2).mapFromItem(file, 0, 0)))
       file.Drag.drop()
@@ -733,7 +733,7 @@ Item {
       compare(w.dropTarget, "")
       if (data.release) pos = centre(source)
       else {
-        w.width -= 2 * w.slotSize
+        w.width -= 2 * w.cellSize
         wait(30)
       }
       verify(!w.inside(trash, pos))
@@ -808,8 +808,8 @@ Item {
               compare(end(group) - end(icon), 0)
             } else {
               const icons = stack.children.filter(i => i instanceof SmoothIcon)
-              compare(start(icons[0]) - start(stack), w.iconInset)
-              compare(end(group) - end(icons[icons.length - 1]), w.iconInset)
+              compare(start(icons[0]) - start(stack), w.fit.side)
+              compare(end(group) - end(icons[icons.length - 1]), w.fit.side)
             }
           }
           const first = w.workspaceDrag.sections.itemAt(0)
@@ -822,7 +822,7 @@ Item {
           const lead = child(cards.parent, i => i.line !== undefined)
           const strip = w.appsAnchor.parent
           const tail = strip.children.filter(i => i.visible && w.lengthOf(i) === 1).pop().children[0]
-          const clearance = gap + w.iconInset + (w.vertical ? 0 : 3)
+          const clearance = gap + w.fit.side + (w.vertical ? 0 : 3)
           compare(cards.collapsed, n === 3)
           fuzzyCompare(start(card(cards, 0)) - end(lead), clearance, 0.001)
           fuzzyCompare(start(tail) - end(card(cards, n - 1)), clearance, 0.001)
@@ -935,7 +935,7 @@ Item {
       return [{tag:"new", midFold:false}, {tag:"closing", midFold:true}, {tag:"compressed", midFold:true, compress:true}]
     }
     function test_animationWidth(data) {
-      w.width = 820
+      w.width = 720
       fake.config = fake.normalize({ collapse:true, shelf:false, menuButton:"hidden", tailnet:false, trash:false, folders:[] })
       fake.windows = []
       fake.driveFolders = []
@@ -962,7 +962,7 @@ Item {
     }
 
     function overflowRow(kind, key) {
-      w.width = 300
+      w.width = 240
       checkGeometry()
       if (!w.overflowOpen) w.toggleOverflow()
       var popup = findChild(w, "spacedockOverflow")
@@ -1495,7 +1495,7 @@ Item {
     }
 
     function test_appearance_data() {
-      return [{tag:"compact", density:"compact", pitch:48, gap:2}, {tag:"dense", density:"dense", pitch:44, gap:1}]
+      return [{tag:"compact", density:"compact", slot:48, pitch:42, gap:2}, {tag:"dense", density:"dense", slot:44, pitch:40, gap:1}]
     }
 
     function test_appearance(data) {
@@ -1504,11 +1504,11 @@ Item {
       fake.config = fake.normalize(flags)
       checkGeometry()
       verify(w.fit.width < relaxed && w.dockThickness < height)
-      compare(w.iconGap, 0)
+      compare(w.cellSize, data.pitch)
       compare(w.iconSize, 36)
-      compare(w.slotSize, data.pitch)
+      compare(w.slotSize, data.slot)
       compare(w.fit.gap, data.gap)
-      compare(body.height, data.pitch + 2 * data.gap)
+      compare(body.height, data.slot + 2 * data.gap)
       compare(w.exclusiveZone, body.height + w.edgeGap)
       var app = child(w, i => i instanceof AppIcon && i.key === "w")
       checkIndicatorGap(app)
@@ -1888,7 +1888,7 @@ Item {
         }
         const a = child(section, i => i instanceof AppIcon && i.key === "a")
         const b = child(section, i => i instanceof AppIcon && i.key === "b")
-        compare(w.along(centre(b)) - w.along(centre(a)), w.slotSize + w.iconGap)
+        compare(w.along(centre(b)) - w.along(centre(a)), w.cellSize)
         compare(w.across(centre(a)), w.across(centre(b)))
         compare(w.targetAt(centre(a)), "1")
         compare(w.targetAt(centre(next)), "2")
@@ -1951,7 +1951,7 @@ Item {
         const cards = child(w, i => i instanceof MinimizedGroup)
         const draft = child(cards, i => i.key === "0xa1")
         const terminal = child(cards, i => i.key === "0xa2")
-        compare(w.along(centre(terminal)) - w.along(centre(draft)), w.slotSize + w.iconGap)
+        compare(w.along(centre(terminal)) - w.along(centre(draft)), w.cellSize)
         compare(w.across(centre(terminal)), w.across(centre(draft)))
         verify(!cards.collapsed && draft.enabled && terminal.enabled)
         fake.minimizedWindows = fake.minimizedWindows.concat([{ key:"editor", address:"0xa3", title:"Notes" }])
@@ -2073,7 +2073,7 @@ Item {
         compare(group.visibleCount, windows.length)
         compare(w.anchorItem, group.parent)
         compare(group.mapToItem(w, 0, 0).x, start)
-        compare(centre(last).x - centre(first).x, 4 * (w.slotSize + w.iconGap))
+        compare(centre(last).x - centre(first).x, 4 * (w.cellSize))
         mouseMove(last, last.width / 2, last.height / 2)
         waitUntil(() => w.hovered === last)
         compare(w.hoveredName, "editor — Doc 4")
@@ -2095,6 +2095,42 @@ Item {
         checkGeometry()
       } finally {
         mouseMove(w, 0, 0)
+        fake.animates = false
+        fake.minimizedWindows = []
+        waitUntil(() => !child(w, i => i instanceof MinimizedGroup))
+      }
+    }
+
+    // A restored window trades its card for an icon of the same length. The
+    // dock must hold still meanwhile, even with the pointer on the cards.
+    function test_minimizedTransfer() {
+      const cards = [1, 2].map(n => ({ key:"editor", address:"0xc" + n, title:"Doc " + n, toplevel:{} }))
+      try {
+        fake.minimizedWindows = cards
+        waitUntil(() => !!child(w, i => i instanceof MinimizedGroup))
+        checkGeometry()
+        const group = child(w, i => i instanceof MinimizedGroup)
+        const start = body.start, length = body.length
+        function transfer(windows, minimized, over) {
+          fake.windows = windows
+          fake.minimizedWindows = minimized
+          let frames = 0
+          waitUntil(() => {
+            verify(Math.abs(body.start - start) <= 1, "dock moved by " + (body.start - start))
+            verify(Math.abs(body.length - length) <= 1, "dock resized by " + (body.length - length))
+            // A click is rarely perfectly still.
+            if (over) w.pickAnchor(group.mapToItem(body, group.width / 2, group.height / 2))
+            return ++frames > 5 && w.fit.width === length && body.length === length
+              && group.slotCount === minimized.length && !w.workspaceDrag.sections.itemAt(0).changing
+          })
+        }
+        fake.animates = true
+        w.holdAnchor(group.parent)
+        transfer([{ key:"w", ws:1 }, { key:"editor", ws:1, address:"0xc1" }], [cards[1]], true)
+        verify(!!child(w, i => i instanceof AppIcon && i.key === "editor"))
+        w.holdAnchor(w.workspaceDrag.sections.itemAt(0))
+        transfer([{ key:"w", ws:1 }], [cards[1], cards[0]], false)
+      } finally {
         fake.animates = false
         fake.minimizedWindows = []
         waitUntil(() => !child(w, i => i instanceof MinimizedGroup))

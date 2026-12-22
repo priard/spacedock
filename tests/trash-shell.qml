@@ -24,7 +24,8 @@ ShellRoot {
     property int inwardX: 0
     property int inwardY: -1
     property int popOrigin: Item.Bottom
-    property int slotSize: 40
+    property int cellWidth: 40
+    property int cellHeight: 40
     property int iconSize: 32
     property int iconOffset: 2
     property var iconMetrics: null

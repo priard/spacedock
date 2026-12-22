@@ -21,8 +21,8 @@ Item {
   readonly property alias entries: files.entries
   readonly property bool stack: folder.display === "stack" && entries.length > 0
 
-  width: dockWindow.slotSize
-  height: dockWindow.slotSize
+  width: dockWindow.cellWidth
+  height: dockWindow.cellHeight
 
   readonly property bool hovered: mouse.containsMouse && !dockWindow.dragging
   onHoveredChanged: dockWindow.hoverIcon(hovered && dockWindow.openFolderItem !== folderIcon ? this : null, folder.name)

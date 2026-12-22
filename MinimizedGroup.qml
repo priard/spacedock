@@ -57,7 +57,7 @@ Item {
   readonly property real rowLength: visibleCount > 0
     ? stackWidth * (1 - unfold) + Math.max(0, row.naturalLength) * unfold : 0
   readonly property real presence: visibleCount > 0
-    ? Math.min(1, Math.max(0, rowLength / Math.max(1, dockWindow.slotSize))) : 0
+    ? Math.min(1, Math.max(0, rowLength / Math.max(1, dockWindow.cellSize))) : 0
   readonly property real margin: dockWindow.fit.cardPad * presence
   readonly property real leadSpace: margin + (tileModel ? (1 + stripGap * 2) * presence - stripGap : 0)
   readonly property real totalLength: visibleCount > 0 ? Math.round(leadSpace + rowLength + margin) : 0
@@ -288,7 +288,6 @@ Item {
   DockRow {
     id: row
     vertical: group.vertical
-    spacing: group.dockWindow.iconGap
     x: group.vertical ? 0 : Math.max(0, Math.round(group.leadSpace))
     y: group.vertical ? Math.max(0, Math.round(group.leadSpace)) : 0
 
@@ -302,32 +301,33 @@ Item {
         required property int index
         readonly property var win: group.winFor(key)
         readonly property bool shown: index < group.visibleCount && !!win
-        readonly property int slot: group.dockWindow.slotSize
+        readonly property int cellWidth: group.dockWindow.cellWidth
+        readonly property int cellHeight: group.dockWindow.cellHeight
         visible: shown
         enabled: !leaving && !group.collapsed && group.unfold === 1
 
         // Fan the same cards as the open row. Extra windows emerge from
         // behind the last card, with no second set of thumbnail captures.
         readonly property int layerIndex: Math.min(index, group.stacked - 1)
-        readonly property real stackCentre: group.dockWindow.iconInset
+        readonly property real stackCentre: group.dockWindow.fit.side
           + group.small / 2 + layerIndex * group.step
         readonly property real shift: (stackCentre - (group.vertical ? y : x) - length / 2) * (1 - group.unfold)
         readonly property real rise: (layerIndex - (group.stacked - 1) / 2) * group.rise * (1 - group.unfold)
         z: group.stacked - index
 
-        // 0 gone, 1 in place. Uses the same spacing-compensated length as
-        // Section.qml so adjacent icons and the dock card glide smoothly on
-        // every screen edge.
+        // 0 gone, 1 in place. The length, duration and easing match an icon's
+        // in Section.qml: a restored window trades one for the other and the
+        // dock keeps its size all the way.
         property real grow: 1
-        readonly property real length: grow < 1 ? (slot + row.spacing) * grow - row.spacing : slot
+        readonly property real length: group.dockWindow.cellSize * grow
         readonly property real drift: (1 - grow) * Math.round(group.dockWindow.iconSize * 0.22)
-        width: group.vertical ? slot : length
-        height: group.vertical ? length : slot
+        width: group.vertical ? cellWidth : length
+        height: group.vertical ? length : cellHeight
         opacity: grow * (index < group.stacked ? 1 : group.unfold)
         transform: [
           Scale {
-            origin.x: tile.slot / 2
-            origin.y: tile.slot / 2
+            origin.x: tile.cellWidth / 2
+            origin.y: tile.cellHeight / 2
             xScale: (0.78 + 0.22 * tile.grow) * group.cardScale
             yScale: xScale
           },
@@ -335,8 +335,8 @@ Item {
             // Centred in its opening/closing room while settling gently in from
             // the screen (or lifting back toward the screen when restored).
             readonly property real offset: group.dockWindow.iconOffset + tile.drift + tile.rise
-            x: (group.vertical ? 0 : (tile.width - tile.slot) / 2 + tile.shift) + group.inwardX * offset
-            y: (group.vertical ? (tile.height - tile.slot) / 2 + tile.shift : 0) + group.inwardY * offset
+            x: (group.vertical ? 0 : (tile.width - tile.cellWidth) / 2 + tile.shift) + group.inwardX * offset
+            y: (group.vertical ? (tile.height - tile.cellHeight) / 2 + tile.shift : 0) + group.inwardY * offset
           }
         ]
 
@@ -354,15 +354,14 @@ Item {
           onFinished: if (tile.leaving && tile.grow === 0) tile.forgetLater(tile.key)
         }
 
-        function animateTo(target, ms) {
-          var dur = group.dock.duration(ms)
+        function animateTo(target) {
+          var dur = group.dock.duration(220)
           if (dur <= 0 || !tile.shown || group.dockWindow.obscured) {
             growth.stop()
             tile.grow = target
             if (tile.leaving && target === 0) tile.forgetLater(tile.key)
             return
           }
-          growth.duration = dur
           growth.to = target
           growth.restart()
         }
@@ -370,9 +369,9 @@ Item {
         onLeavingChanged: {
           if (leaving) {
             if (group.dockWindow.hovered === tile) group.dockWindow.hoverIcon(null, "")
-            animateTo(0, 190)
+            animateTo(0)
           } else {
-            animateTo(1, 220)
+            animateTo(1)
           }
         }
         onShownChanged: {
@@ -384,8 +383,10 @@ Item {
             grow = 0
             forgetLater(key)
           } else if (group.dock.animates && !group.dockWindow.obscured && (group.built || group.animateInitial)) {
+            // The plan may not count this card yet, so it is not shown so far.
             grow = 0
-            animateTo(1, 220)
+            growth.to = 1
+            growth.restart()
           }
         }
         Component.onDestruction: {
@@ -437,8 +438,8 @@ Item {
           id: art
           property real lift: tile.hovered && tile.hoverStyle === "lift" ? Math.round(group.dockWindow.iconSize * 0.18) : 0
           Behavior on lift { NumberAnimation { duration: group.dock.duration(140); easing.type: Easing.OutCubic } }
-          x: Math.round((tile.slot - width) / 2) + lift * group.inwardX
-          y: Math.round((tile.slot - height) / 2) + lift * group.inwardY
+          x: Math.round((tile.cellWidth - width) / 2) + lift * group.inwardX
+          y: Math.round((tile.cellHeight - height) / 2) + lift * group.inwardY
           width: group.dockWindow.iconSize
           height: width
           scale: tile.hovered && tile.hoverStyle === "scale" ? 1.15 : 1

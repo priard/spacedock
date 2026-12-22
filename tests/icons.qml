@@ -12,8 +12,7 @@ ShellRoot {
     property int slotSize: 40
     property int inward: -1
     property bool vertical: false
-    property int iconInset: (slotSize - iconSize) / 2
-    property var fit: ({ size: iconSize, inset: iconInset })
+    property var fit: ({ size: iconSize, side: (slotSize - iconSize) / 2 })
     property bool broken: false
     function iconFor(key) { return Qt.resolvedUrl(key === "A" && !broken ? "A.svg" : "missing.svg") }
   }

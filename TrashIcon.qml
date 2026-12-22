@@ -18,8 +18,8 @@ Item {
   readonly property bool highlighted: (drop.containsDrag && dockWindow.dropOwner === drop) || unpin
 
   visible: dock.config.trash && trash.count >= 0
-  implicitWidth: dockWindow.slotSize
-  implicitHeight: implicitWidth
+  implicitWidth: dockWindow.cellWidth
+  implicitHeight: dockWindow.cellHeight
   onHoveredChanged: dockWindow.hoverIcon(hovered ? icon : null, label)
   onLabelChanged: if (hovered) dockWindow.hoverIcon(icon, label)
   onVisibleChanged: if (!visible && dockWindow && dockWindow.menuAnchor === icon) dockWindow.closeMenu()

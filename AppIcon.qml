@@ -27,8 +27,8 @@ Item {
   signal menuRequested()
 
   readonly property int size: dockWindow.iconSize
-  width: dockWindow.slotSize
-  height: dockWindow.slotSize
+  width: dockWindow.cellWidth
+  height: dockWindow.cellHeight
 
   // A disabled MouseArea still reports the pointer: an icon under a folded
   // stack is not hovered.

@@ -36,7 +36,7 @@ Item {
       metrics: stack.dockWindow.iconMetrics
       readonly property var entry: stack.items[index]
       readonly property string ownerKey: entry ? entry.key : ""
-      readonly property real start: stack.dockWindow.iconInset + index * stack.step
+      readonly property real start: stack.dockWindow.fit.side + index * stack.step
       readonly property real cross: Math.round((stack.dockWindow.slotSize - stack.small) / 2
         + stack.dockWindow.inward * (stack.dockWindow.iconOffset + (index - (stack.shown - 1) / 2) * stack.rise + stack.lift))
       x: stack.dockWindow.vertical ? cross : start

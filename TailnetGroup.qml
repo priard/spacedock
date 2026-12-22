@@ -32,7 +32,7 @@ Item {
   Behavior on fade { enabled: !group.dockWindow.snapFit; NumberAnimation { duration: group.dock.duration(180) } }
   readonly property int rowWidth: Fit.rowWidth(dockWindow.fit, Math.min(plan.count, devices.length))
   implicitWidth: dockWindow.vertical ? dockWindow.slotSize : length
-  readonly property int length: Math.round(dockWindow.slotSize + (rowWidth - dockWindow.slotSize) * unfold)
+  readonly property int length: Math.round(dockWindow.cellSize + (rowWidth - dockWindow.cellSize) * unfold)
   clip: unfold < 1
 
   HoverHandler { id: groupHover }
@@ -41,7 +41,6 @@ Item {
   DockRow {
     id: row
     vertical: group.dockWindow.vertical
-    spacing: group.dockWindow.iconGap
     // Folded, the machines under the mark take no hover, clicks or drops.
     // Let a drag enter a visible icon during an automatic unfold.
     enabled: !group.collapsed
@@ -56,8 +55,8 @@ Item {
   // The Tailscale mark: a 3×3 grid of dots, the inactive ones faded.
   Item {
     id: markBox
-    width: group.dockWindow.slotSize
-    height: group.dockWindow.slotSize
+    width: group.dockWindow.cellWidth
+    height: group.dockWindow.cellHeight
     enabled: group.collapsed
     opacity: 1 - group.reveal
     visible: opacity > 0
@@ -111,8 +110,8 @@ Item {
     required property var modelData
     required property int index
     visible: index < group.plan.count
-    width: group.dockWindow.slotSize
-    height: group.dockWindow.slotSize
+    width: group.dockWindow.cellWidth
+    height: group.dockWindow.cellHeight
 
     readonly property bool hovered: mouse.containsMouse && device.enabled && !group.dockWindow.dragging
     onHoveredChanged: group.dockWindow.hoverIcon(hovered ? device : null, modelData.name)

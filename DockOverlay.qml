@@ -319,7 +319,7 @@ PanelWindow {
         const w = overlay.dockWindow, btn = w.appsAnchor
         const target = btn && btn.visible
           ? w.startInset + w.itemCentre(w.popupAnchor(btn))
-          : w.startInset + w.bodyStart + w.slotSize / 2
+          : w.startInset + w.bodyStart + w.fit.edge + w.cellSize / 2
         return target - (overlay.vertical ? card.y : card.x)
       })
     }

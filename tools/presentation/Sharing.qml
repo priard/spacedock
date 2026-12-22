@@ -12,7 +12,7 @@ Item {
   readonly property bool folder: time >= 6.5 && time < 12.25
   readonly property real t: folder ? time - 6.5 : time >= 12.25 ? time - 12.25 : time
   readonly property string name: folder ? "Orbit" : "Launch.png"
-  readonly property real target: mark + (folder ? 2 : 1)*panel.slotSize
+  readonly property real target: mark + (folder ? 2 : 1)*panel.cellSize
   readonly property bool held: t >= .94 && t < 4.26
   readonly property bool delivered: t >= 4.26
 

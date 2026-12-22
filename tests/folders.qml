@@ -25,7 +25,8 @@ ShellRoot {
     width: 1400
     property var dock: mock
     property int iconSize: 36
-    property int slotSize: 42
+    property int cellWidth: 42
+    property int cellHeight: 42
     property int popOrigin: Item.Bottom
     property string position: "bottom"
     property int inwardX: 0

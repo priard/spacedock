@@ -57,8 +57,9 @@ function ipcList(value) {
 
 // One or two windows stay separate even under pressure. A visited stack
 // stays open until the pointer leaves the dock or another row needs room.
-function minimizedGroup(count, visit) {
-  var foldable = count >= 3
+// A card on its way out still takes a place, but no longer keeps the stack.
+function minimizedGroup(count, visit, staying) {
+  var foldable = (staying === undefined ? count : staying) >= 3
   return { key: "minimized", extra: true, count: count, visit: visit,
            foldable: foldable, folded: foldable && visit < 0 }
 }

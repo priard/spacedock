@@ -329,7 +329,6 @@ Item {
       // Only the row needs clipping. The stack and its badge can hop above it.
       anchors.fill: parent
       clip: content.unfold < 1
-      spacing: sec.dockWindow.iconGap
       // Only once fully open: a click while it unfolds goes to the stack.
       enabled: content.unfold === 1
       opacity: sec.collapsed ? 0 : 1
@@ -348,12 +347,10 @@ Item {
           visible: gone || pos < sec.count
           enabled: !gone
           readonly property bool split: pos > 0 && pos === sec.pinnedCount
-          readonly property real centre: sec.dockWindow.along(appIcon) + sec.dockWindow.slotSize / 2
+          readonly property real centre: sec.dockWindow.along(appIcon) + sec.dockWindow.cellSize / 2
           // 0 to 1 as the app comes, back to 0 as it goes.
           property real grow: 1
-          // The row adds its spacing after every cell: at grow 0, minus that
-          // spacing takes no room at all, so the gap opens with the icon.
-          readonly property real length: grow < 1 ? (naturalLength + row.spacing) * grow - row.spacing : naturalLength
+          readonly property real length: naturalLength * grow
           width: vertical ? implicitWidth : length
           height: vertical ? length : implicitHeight
           opacity: grow
@@ -401,7 +398,7 @@ Item {
             height: sec.vertical ? sec.dockWindow.fit.splitWidth : sec.dockWindow.slotSize
             Rectangle {
               readonly property int span: Math.round(sec.dockWindow.slotSize * 0.45)
-              readonly property real start: sec.dockWindow.fit.splitOffset
+              readonly property real start: sec.dockWindow.fit.gap
               readonly property var line: {
                 const w = sec.dockWindow
                 return cell.split ? Model.hairline(w.sectionsStart + w.along(sec) + w.along(content)
@@ -426,7 +423,6 @@ Item {
           }
           DropGap {
             dockWindow: sec.dockWindow
-            trailing: true
             open: cell.index === sec.count - 1 && sec.gapIndex === sec.count
           }
         }
@@ -435,7 +431,6 @@ Item {
       DropGap {
         visible: sec.count === 0
         dockWindow: sec.dockWindow
-        alone: true
         open: sec.gapIndex === 0
       }
     }

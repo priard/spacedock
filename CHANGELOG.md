@@ -8,6 +8,19 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Changed
+
+- **Appearance → Spacing** is tighter at every step, with clearer
+  differences. Icons are now 10 px apart in **Relaxed**, 6 px in **Compact**
+  and 4 px in **Extra compact** (previously 18, 12 and 8 px). Folders, drives
+  and minimized windows follow the same spacing as apps, and workspace
+  numbers sit closer to their icons.
+
+### Fixed
+
+- Restoring or minimizing a window no longer nudges the whole dock. The card
+  and the app icon now trade places at the same pace.
+
 ## [0.16.0] - 2026-12-22
 
 <!-- cover: Stack minimized windows | Restore from a pin | Open the grid by shortcut -->

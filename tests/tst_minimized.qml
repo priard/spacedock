@@ -26,18 +26,19 @@ Item {
     property int inwardY: -1
     property int popOrigin: Item.Bottom
     property int slotSize: 48
-    property int iconGap: 0
+    property int cellSize: 42
+    property int cellWidth: cellSize
+    property int cellHeight: slotSize
     property bool shown: true
     property bool obscured: false
     property bool outputOff: false
     property bool dragging: false
     property var monitor: a
     property real pixelScale: 1
-    property int iconInset: 6
     property bool animateFold: false
     property bool folded: true
-    property var fit: ({ rows: { minimized: { count: 10, folded: folded } }, size: iconSize, inset: iconInset,
-                         slot: slotSize, gap: 4, cardPad: 3 })
+    property var fit: ({ rows: { minimized: { count: 10, folded: folded } }, size: iconSize, side: 3,
+                         gap: 4, cardPad: 3 })
     property var dock: dockObj
     property int monitorWs: 1
     function hoverIcon() {}

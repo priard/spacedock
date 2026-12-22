@@ -78,7 +78,7 @@ ShellRoot {
         dock.setOption("blur", true)
         check(w.BackgroundEffect.blurRegion === blur, "blur restored")
         find(row("density"), i => i.modelData === "compact").clicked()
-        check(dock.config.density === "compact" && !w.iconGap, "compact slots")
+        check(dock.config.density === "compact" && w.cellSize < w.slotSize, "compact slots")
         const compact = { width: w.fit.width, height: w.dockThickness, size: w.iconSize }
         find(row("density"), i => i.modelData === "dense").clicked()
         check(w.fit.width < compact.width && w.dockThickness < compact.height &&

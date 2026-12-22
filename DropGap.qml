@@ -4,24 +4,17 @@ import qs.Commons as Commons
 import "Model.js" as Model
 
 // The room a row of icons opens for an app dragged in from the launcher: it
-// widens by one icon and its gap, the icons after it slide aside, and a soft
-// outline of the place grows in the middle of it.
+// widens by one icon, the icons after it slide aside, and a soft outline of
+// the place grows in the middle of it.
 Item {
   id: gap
 
   required property var dockWindow
   property bool open: false
-  // At the end of a row the room comes after the last icon's gap.
-  property bool trailing: false
-  // In an empty row there is no gap to add.
-  property bool alone: false
 
-  readonly property real full: dockWindow.slotSize + (alone ? 0 : dockWindow.iconGap)
   readonly property bool active: dockWindow.gridDragging && !dockWindow.gapSnap
   readonly property real progress: body.item ? body.item.progress : 0
-  // The icon's share of the room as it opens.
-  readonly property real room: dockWindow.slotSize * progress
-  readonly property real length: full * progress
+  readonly property real length: dockWindow.cellSize * progress
   width: dockWindow.vertical ? dockWindow.slotSize : length
   height: dockWindow.vertical ? length : dockWindow.slotSize
 
@@ -50,7 +43,7 @@ Item {
         }
         Rectangle {
           visible: gap.length > 0
-          readonly property real start: (gap.trailing ? gap.length - gap.room : 0) + (gap.room - width) / 2
+          readonly property real start: (gap.length - width) / 2
           x: gap.dockWindow.vertical ? (parent.width - width) / 2 : start
           y: gap.dockWindow.vertical ? start : (parent.height - height) / 2
           // A hint of the place, smaller than an icon, so the room reads as room.

@@ -123,9 +123,11 @@ PanelWindow {
   readonly property int iconOffsetY: iconOffset * inwardY
   readonly property alias iconMetrics: sampler
   IconMetrics { id: sampler }
+  // An icon's room across the dock and along it.
   readonly property int slotSize: fit.slot
-  // Between apps in a row, so their icons do not run together.
-  readonly property int iconGap: fit.iconGap
+  readonly property int cellSize: fit.cell
+  readonly property int cellWidth: vertical ? slotSize : cellSize
+  readonly property int cellHeight: vertical ? cellSize : slotSize
   readonly property int dockThickness: Math.max(slotSize, heldSlotSize) + gap * 2
   // Density controls the space inside the dock. Its distance from the
   // screen edge stays the same as the icons expand and contract.
@@ -522,9 +524,13 @@ PanelWindow {
         for (var f = 0; f < hiddenFlush.length; f++) window.forgetMinimized(hiddenFlush[f])
       })
     }
-    // Smoothly centre the dock when the last minimized window leaves while the
-    // pointer anchored on the minimized tray, instead of snapping on hide.
-    if (!list.length && window.anchorItem === minimizedLoader) window.releaseAnchor(minimizedLoader)
+    // A card is leaving, usually for an icon that grows at the same pace.
+    // Hold the dock itself: holding the cards would push all the rest aside.
+    if (minimizedKeys.count > list.length && window.anchorItem === minimizedLoader) {
+      window.releaseAnchor(minimizedLoader)
+      // With other cards left the dock recentres once the pointer is gone.
+      if (list.length) toCentre.stop()
+    }
   }
   function forgetMinimized(key) {
     for (var i = 0; i < minimizedKeys.count; i++) {
@@ -615,7 +621,7 @@ PanelWindow {
     return {
       available: window.panelLength || (screen ? window.lengthOf(screen) : 0),
       vertical: window.vertical,
-      size: requestedSize, scale: Style.fontScale, md: spacing.inset, sm: gap, xs: Style.spacing.xs, compact: spacing.compact,
+      size: requestedSize, scale: Style.fontScale, md: spacing.inset, side: spacing.side, sm: gap, xs: Style.spacing.xs,
       hot: opened.includes(window.hotKey) ? window.hotKey : "",
       sections: window.sections.map(function(s) {
         var key = String(s.id), n = s.items.length
@@ -629,7 +635,7 @@ PanelWindow {
       shelf: group("shelf", shelf, c.shelfCollapse && shelf > 1),
       tailnet: group("tailnet", devices, Model.tailnetFolded(c.tailnetFold, devices)),
       button: c.menuButton !== "hidden", folders: c.folders.length, drives: driveKeys.count,
-      minimized: Model.minimizedGroup(minimizedKeys.count, opened.indexOf("minimized")),
+      minimized: Model.minimizedGroup(minimizedKeys.count, opened.indexOf("minimized"), window.minimizedList.length),
       trash: c.trash && dock.trash.count >= 0
     }
   }
@@ -672,12 +678,12 @@ PanelWindow {
   // A launcher drag keeps the plan. Offer an empty shelf, spring expansion
   // and a landing gap only from genuinely spare space, in that order.
   property string springKey: ""
-  readonly property int shelfRoom: slotSize + 1 + 2 * fit.gap
+  readonly property int shelfRoom: cellSize + 1 + 2 * fit.gap
   readonly property bool emptyShelf: (iconDragging || gridDragging) && dock.config.shelf && !shelfKeys.count
     && fit.width + shelfRoom <= panelLength
   readonly property int dragRoom: panelLength - fit.width - (emptyShelf ? shelfRoom : 0)
   function roomForGap(item) {
-    return window.dragRoom >= window.slotSize + window.iconGap + (window.springKey === item.dropKey ? item.extraWidth : 0)
+    return window.dragRoom >= window.cellSize + (window.springKey === item.dropKey ? item.extraWidth : 0)
   }
 
   // While the pointer is on the dock, the item under it keeps its place on
@@ -721,7 +727,8 @@ PanelWindow {
   }
 
   function pickAnchor(p) {
-    if (workspaceDrag.source) return
+    // Nor while a card leaves: syncMinimized holds the dock until it is gone.
+    if (workspaceDrag.source || minimizedKeys.count > minimizedList.length) return
     const at = along(p)
     if (window.anchorItem && window.centring === 0 && window.anchorItem.visible) {
       const start = window.stripStart(window.anchorItem)
@@ -1413,7 +1420,7 @@ PanelWindow {
 
   Rectangle {
     id: body
-    readonly property real length: window.lengthOf(strip) + window.fit.gap * 2
+    readonly property real length: window.lengthOf(strip) + window.fit.edge * 2
     readonly property bool returning: toCentre.running && !!window.anchorItem
     readonly property real centred: (window.panelLength - (returning ? window.fit.width : length)) / 2
     readonly property real anchored: returning ? window.anchorSnap
@@ -1504,7 +1511,7 @@ PanelWindow {
       visible: window.shown && !window.dock.reordering && !!window.pinPath && directoryCheck.accepted
       readonly property bool selected: window.dropOwner === pinZone
       readonly property real centre: window.along(strip) + (folderDivider.visible
-        ? window.along(folderDivider) + window.fit.folders * (window.slotSize + strip.spacing) / 2
+        ? window.along(folderDivider) + strip.spacing + 0.5 + window.fit.folders * window.cellSize / 2
         : window.along(sectionsRow) + window.lengthOf(sectionsRow))
       readonly property real start: Math.max(0, Math.min(body.length - window.lengthOf(pinZone),
         Math.round(centre - window.lengthOf(pinZone) / 2)))
@@ -1557,16 +1564,16 @@ PanelWindow {
       vertical: window.vertical
       enabled: !window.dock.reordering
       readonly property real cross: Math.round((window.dockThickness - window.slotSize) / 2)
-      x: window.vertical ? cross : window.fit.gap
-      y: window.vertical ? window.fit.gap : cross
+      x: window.vertical ? cross : window.fit.edge
+      y: window.vertical ? window.fit.edge : cross
       spacing: window.fit.gap
 
       // The Omarchy menu, drawn as Omarchy's dock draws its apps button.
       Item {
         id: appsButton
         visible: window.fit.button
-        width: window.slotSize
-        height: window.slotSize
+        width: window.cellWidth
+        height: window.cellHeight
         readonly property string art: window.dock.glyphSource("spacedock-apps")
         // The icon set's drawing in the theme's colours, where the set has one.
         SmoothIcon {
@@ -1628,7 +1635,7 @@ PanelWindow {
           && window.roomForGap(shelfBox) ? window.dropIndex : -1
         function insertIndex(at) { return collapsed ? -1 : window.slotIndex(shelfCells, count, at) }
         readonly property int stackWidth: Fit.stackWidth(window.fit, count)
-        readonly property int extraWidth: Math.max(0, Fit.rowWidth(window.fit, count) - Math.max(window.slotSize, stackWidth))
+        readonly property int extraWidth: Math.max(0, Fit.rowWidth(window.fit, count) - Math.max(window.cellSize, stackWidth))
         readonly property bool collapsed: plan.folded && window.springKey !== dropKey
         readonly property var stackItems: {
           var front = [], idle = []
@@ -1639,7 +1646,7 @@ PanelWindow {
           }
           return front.concat(idle).slice(0, Fit.STACK_MAX)
         }
-        readonly property real length: Math.max(shelfContent.length, window.slotSize)
+        readonly property real length: Math.max(shelfContent.length, window.cellSize)
         width: window.vertical ? window.slotSize : length
         height: window.vertical ? length : window.slotSize
         radius: Model.corner(Style.cornerRadius, 8)
@@ -1671,7 +1678,6 @@ PanelWindow {
             // Leave the folded stack and its badge outside the row's clip.
             anchors.fill: parent
             clip: shelfContent.unfold < 1
-            spacing: window.iconGap
             // Folded, the icons under the stack take no hover or clicks.
             enabled: shelfContent.unfold === 1
             opacity: shelfBox.collapsed ? 0 : 1
@@ -1686,7 +1692,7 @@ PanelWindow {
                 required property string key
                 required property int index
                 visible: index < shelfBox.count
-                readonly property real centre: window.along(shelfIcon) + window.slotSize / 2
+                readonly property real centre: window.along(shelfIcon) + window.cellSize / 2
                 DropGap { dockWindow: window; open: shelfCell.index === shelfBox.gapIndex }
                 AppIcon {
                   id: shelfIcon
@@ -1699,7 +1705,6 @@ PanelWindow {
                 }
                 DropGap {
                   dockWindow: window
-                  trailing: true
                   open: shelfCell.index === shelfBox.count - 1 && shelfBox.gapIndex === shelfBox.count
                 }
               }
@@ -1707,14 +1712,13 @@ PanelWindow {
             DropGap {
               visible: shelfKeys.count === 0
               dockWindow: window
-              alone: true
               open: shelfBox.gapIndex === 0
             }
           }
 
           Loader {
             id: shelfStackLoader
-            readonly property int offset: Math.max(0, Math.round((window.slotSize - shelfBox.stackWidth) / 2))
+            readonly property int offset: Math.max(0, Math.round((window.cellSize - shelfBox.stackWidth) / 2))
             x: window.vertical ? 0 : offset
             y: window.vertical ? offset : 0
             readonly property bool wanted: shelfBox.count > 0 && (shelfBox.collapsed || shelfContent.unfold < 1)
@@ -1758,12 +1762,16 @@ PanelWindow {
 
       Divider { id: folderDivider; visible: window.fit.folders > 0 }
 
-      Repeater {
-        id: folderRepeater
-        model: window.dock.config.folders
-        delegate: FolderIcon {
-          dockWindow: window
-          visible: index < window.fit.folders
+      DockRow {
+        vertical: window.vertical
+        visible: window.fit.folders > 0
+        Repeater {
+          id: folderRepeater
+          model: window.dock.config.folders
+          delegate: FolderIcon {
+            dockWindow: window
+            visible: index < window.fit.folders
+          }
         }
       }
 
@@ -1781,10 +1789,14 @@ PanelWindow {
       // Plugged-in drives, minimized windows, then Trash at the far end.
       Divider { visible: window.fit.drives > 0 }
 
-      Repeater {
-        id: driveRepeater
-        model: driveKeys
-        delegate: DriveSlot {}
+      DockRow {
+        vertical: window.vertical
+        visible: window.fit.drives > 0
+        Repeater {
+          id: driveRepeater
+          model: driveKeys
+          delegate: DriveSlot {}
+        }
       }
 
       Loader {
@@ -1888,7 +1900,7 @@ PanelWindow {
     readonly property real room: ease(shown * 2)
     readonly property real rise: ease(shown * 2 - 1)
 
-    readonly property int length: Math.round(window.slotSize * room)
+    readonly property int length: Math.round(window.cellSize * room)
     width: window.vertical ? window.slotSize : length
     height: window.vertical ? length : window.slotSize
     visible: index < window.fit.drives && length > 0

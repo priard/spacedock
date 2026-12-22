@@ -11,7 +11,7 @@ function stackStep(small) { return Math.round(small * 0.42) }
 // first and last icons of an open row, even when the dock is compressed.
 function stackWidth(p, count) {
   var small = stackSize(p.size)
-  return count ? 2 * p.inset + small + stackStep(small) * (Math.min(count, STACK_MAX) - 1) : 0
+  return count ? 2 * p.side + small + stackStep(small) * (Math.min(count, STACK_MAX) - 1) : 0
 }
 
 // The label needs padding on both sides only when it stands alone.
@@ -19,22 +19,23 @@ function sectionWidth(p, label, icons) {
   return p.gap + label + Math.max(p.gap, icons)
 }
 
-// Compact already puts slots side by side. Extra compact also trims each
-// slot and the dock edges, leaving room below the icon for a running mark.
+// Every item sits in a cell with `side` before and after its icon, so any
+// two neighbours are 2 * side apart: 10, 6 and 4px on the stock theme.
+// Dividers, labels and the edges add `gap`. The inset across the dock is
+// separate: it must fit the running mark, which needs no room between icons.
 function spacing(density, sm, md) {
   // Two insets must fit a 4px mark, a 2px gap and a pixel at either edge.
   md = Math.max(4, md)
   if (density === "dense")
-    return { compact: true, gap: Math.max(1, Math.round(sm / 4)),
+    return { side: Math.round(md / 3), gap: Math.max(1, Math.round(sm / 4)),
              inset: Math.max(4, Math.round(md * 2 / 3)), dot: 3 }
   if (density === "compact")
-    return { compact: true, gap: Math.max(1, Math.round(sm / 2)), inset: md, dot: 4 }
-  return { compact: false, gap: sm, inset: md, dot: 4 }
+    return { side: Math.round(md / 2), gap: Math.max(1, Math.round(sm / 2)), inset: md, dot: 4 }
+  return { side: Math.round((md + sm) / 2), gap: sm, inset: md, dot: 4 }
 }
 
 function rowWidth(p, count, pins) {
-  if (!count) return 0
-  return count * p.slot + (count - 1) * p.iconGap + (pins > 0 && pins < count ? p.splitWidth : 0)
+  return count * p.cell + (pins > 0 && pins < count ? p.splitWidth : 0)
 }
 
 // A stack can still be closing when its contents or a neighbouring row
@@ -46,8 +47,8 @@ function animationFits(input, p) {
   for (var g of input.sections.concat([input.shelf, input.tailnet, input.minimized])) {
     var r = p.rows[g.key]
     if (!r.folded || !r.count) continue
-    var stack = g.key === "tailnet" ? p.slot : stackWidth(p, r.count)
-    if (g.key === "shelf") stack = Math.max(stack, p.slot)
+    var stack = g.key === "tailnet" ? p.cell : stackWidth(p, r.count)
+    if (g.key === "shelf") stack = Math.max(stack, p.cell)
     width += Math.max(0, rowWidth(p, r.count, g.pins) - stack)
   }
   return width <= input.available
@@ -58,26 +59,24 @@ function metrics(input, p, size, tightness) {
   p.size = size
   p.inset = space(input.md, Math.max(4, Math.ceil(size * 0.08)))
   p.slot = size + 2 * p.inset
-  // Omarchy's dock places adjacent slots flush, leaving the inset on
-  // each side of the icon for hover and running indicators.
-  p.iconGap = input.compact ? 0 : space(input.md, 0)
+  p.side = space(input.side, 1)
+  p.cell = size + 2 * p.side
   p.gap = space(input.sm, 2)
+  // The first and last icons keep the distance they have across the dock.
+  p.edge = Math.max(0, p.gap + p.inset - p.side)
   // Round icons fill about 84% of their box. Window frames fill its full
   // width, but already have spare height on a vertical dock.
   p.cardPad = input.vertical ? 0 : space(Math.round(size * 0.08), 0)
-  p.sectionGap = space(input.compact ? Math.min(input.sm, input.xs) : input.xs, 1)
-  // The row already contributes one icon gap before the pin divider.
-  // Centre the stroke in the combined space, including on wide-gap themes.
-  p.splitWidth = Math.max(1, 2 * p.gap + 1 - p.iconGap)
-  p.splitOffset = (p.splitWidth - 1 - p.iconGap) / 2
+  p.sectionGap = space(Math.min(input.sm, input.xs), 1)
+  p.splitWidth = 2 * p.gap + 1
   p.font = Math.max(Math.round(12 * input.scale), Math.round(size * 0.36))
-  p.moreWidth = p.slot
+  p.moreWidth = p.cell
 }
 
 // Mirror the two DockRows in DockWindow, including the separators and their
 // gaps. A folded group's count is the number reachable by opening the stack.
 function measure(input, p) {
-  var width = 2 * p.gap, slots = 0, sections = 0
+  var width = 2 * p.edge, slots = 0, sections = 0
   function add(w) {
     if (w <= 0) return
     width += w + (slots++ ? p.gap : 0)
@@ -85,20 +84,20 @@ function measure(input, p) {
   function extras(n) {
     if (!n) return
     add(1)
-    add(n * p.slot + (n - 1) * p.gap)
+    add(n * p.cell)
   }
 
   var shelf = p.rows.shelf, tailnet = p.rows.tailnet
-  if (p.button) add(p.slot)
+  if (p.button) add(p.cell)
   if (p.button && shelf.count) add(1)
-  if (shelf.count) add(shelf.folded ? Math.max(p.slot, stackWidth(p, shelf.count))
+  if (shelf.count) add(shelf.folded ? Math.max(p.cell, stackWidth(p, shelf.count))
                                   : rowWidth(p, shelf.count))
   if (p.button || shelf.count) add(1)
   input.sections.forEach(function(s) {
     var r = p.rows[s.key]
     if (!r.visible) return
     // Leave room for bold, multi-digit labels even at the icon floor.
-    r.label = Math.max(Math.round(p.size * 0.45), Math.ceil(p.font * s.digits)) + p.gap
+    r.label = Math.max(Math.round(p.size / 3), Math.ceil(p.font * s.digits) + 2 * p.gap)
     var icons = r.folded ? stackWidth(p, r.count) : rowWidth(p, r.count, s.pins)
     sections += (sections ? p.sectionGap : 0) + sectionWidth(p, r.label, icons)
   })
@@ -106,7 +105,7 @@ function measure(input, p) {
   extras(p.folders)
   if (tailnet.count) {
     add(1)
-    add(tailnet.folded ? p.slot : rowWidth(p, tailnet.count))
+    add(tailnet.folded ? p.cell : rowWidth(p, tailnet.count))
   }
   extras(p.drives)
   var minimized = p.rows.minimized
@@ -114,7 +113,7 @@ function measure(input, p) {
     add(1)
     add(2 * p.cardPad + (minimized.folded ? stackWidth(p, minimized.count) : rowWidth(p, minimized.count)))
   }
-  if (p.trash) { add(1); add(p.slot) }
+  if (p.trash) { add(1); add(p.cell) }
   if (p.overflow) add(p.moreWidth)
   p.width = width
   return width
@@ -182,7 +181,8 @@ function overflow(input, p, room, prev, margin) {
   p.button = p.trash = false
   p.folders = p.drives = 0
   p.gap = Math.min(p.gap, Math.floor(room / 4))
-  p.moreWidth = Math.min(p.slot, room - p.gap * 2)
+  p.edge = Math.min(p.edge, Math.floor(room / 4))
+  p.moreWidth = Math.min(p.cell, room - p.edge * 2)
   Object.keys(p.rows).forEach(function(k) {
     p.rows[k].count = 0
     p.rows[k].visible = false
