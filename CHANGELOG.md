@@ -8,6 +8,13 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.16.0] - 2026-12-22
+
+<!-- cover: Stack minimized windows | Restore from a pin | Open the grid by shortcut -->
+
+Three or more minimized windows share a stack beside Trash. Look for
+a hollow dot under a pinned app to restore a window directly from its pin.
+
 ### Added
 
 - A hollow dot under a pin marks a minimized window. Right-click the pin
