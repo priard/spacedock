@@ -640,7 +640,7 @@ function iconOptics(pixels, width, height) {
   // the longest side with the side of a square covering the same area.
   var span = Math.max(right - left, bottom - top)
   var weight = (span + Math.sqrt(area / 255)) / 2
-  var scale = Math.min(1.3, 0.78 * side / weight, 0.9 * side / span)
+  var scale = Math.min(1.3, 0.84 * side / weight, 0.9 * side / span)
   function offset(mid, sum, length) {
     // Let the centre of mass nudge the outline's centre, keeping even
     // lopsided shapes inside the space reserved for the artwork.

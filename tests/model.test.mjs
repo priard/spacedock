@@ -793,7 +793,10 @@ test("icon alignment accounts for transparent padding, shape and faint shadows",
   assert.ok(Math.abs(square.scale * 40 - padded.scale * 28) < 0.001)
   assert.ok(Math.abs(padded.dx * 40 - 4 * padded.scale) < 0.001)
   assert.ok(Math.abs(padded.dy * 40 + 3 * padded.scale) < 0.001)
-  assert.ok(square.scale < circle.scale && circle.scale < wide.scale && wide.scale < 1)
+  assert.ok(square.scale < circle.scale && circle.scale < wide.scale)
+  // Leaves the margin DockWindow.iconOffset counts on.
+  assert.equal(wide.scale, 0.9)
+  assert.ok(Math.abs(square.scale - 0.84) < 0.001)
   assert.equal(wide.dx, 0)
   assert.equal(wide.dy, 0)
   assert.equal(fit(40, 40, () => 0), null)

@@ -64,9 +64,9 @@ function metrics(input, p, size, tightness) {
   p.gap = space(input.sm, 2)
   // The first and last icons keep the distance they have across the dock.
   p.edge = Math.max(0, p.gap + p.inset - p.side)
-  // Round icons fill about 84% of their box. Window frames fill its full
+  // Round icons fill about 89% of their box. Window frames fill its full
   // width, but already have spare height on a vertical dock.
-  p.cardPad = input.vertical ? 0 : space(Math.round(size * 0.08), 0)
+  p.cardPad = input.vertical ? 0 : space(Math.round(size * 0.055), 0)
   p.sectionGap = space(Math.min(input.sm, input.xs), 1)
   p.splitWidth = 2 * p.gap + 1
   p.font = Math.max(Math.round(12 * input.scale), Math.round(size * 0.36))

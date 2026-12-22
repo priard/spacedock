@@ -8,6 +8,12 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Changed
+
+- Dock icons are slightly larger and sit closer to their window indicators.
+  They are centred in the dock again, without the extra space underneath.
+  The dock keeps its height.
+
 ### Fixed
 
 - Minimized window thumbnails and icon cards now fit neatly inside

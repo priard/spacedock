@@ -32,7 +32,7 @@ test("unconstrained geometry includes every gap, separator, label and stack", ()
   }))
   const row = n => n * 46
   const sections = (18 + 4) * 2 + row(4) + 9 + row(3) + 3
-  const strip = [46, 1, row(2), 1, sections, 1, row(2), 1, 46, 1, row(2), 1, row(2) + 6, 1, 46]
+  const strip = [46, 1, row(2), 1, sections, 1, row(2), 1, 46, 1, row(2), 1, row(2) + 4, 1, 46]
   assert.equal(p.width, 10 + strip.reduce((a, b) => a + b) + (strip.length - 1) * 4)
   assert.equal(p.level, 0)
   assert.deepEqual(p.ids, ["1", "2"])
@@ -127,10 +127,10 @@ test("three minimized windows form one stack, with the full row reachable on hov
     const p = Fit.plan(tray(n))
     assert.equal(p.rows.minimized.count, n)
     assert.equal(p.rows.minimized.folded, n >= 3)
-    assert.equal(p.width, 2 * p.edge + p.gap + 1 + 6 + (n >= 3 ? Fit.stackWidth(p, 3) : Fit.rowWidth(p, n)))
+    assert.equal(p.width, 2 * p.edge + p.gap + 1 + 4 + (n >= 3 ? Fit.stackWidth(p, 3) : Fit.rowWidth(p, n)))
     const open = Fit.plan(tray(n, 0, "minimized"), p)
     assert.equal(open.rows.minimized.folded, false)
-    assert.equal(open.width, 2 * p.edge + p.gap + 1 + 6 + Fit.rowWidth(open, n))
+    assert.equal(open.width, 2 * p.edge + p.gap + 1 + 4 + Fit.rowWidth(open, n))
   }
   // The third card is leaving: the two that stay open out right away.
   assert.equal(minimizedGroup(3, -1, 2).folded, false)

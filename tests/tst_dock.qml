@@ -822,7 +822,7 @@ Item {
           const lead = child(cards.parent, i => i.line !== undefined)
           const strip = w.appsAnchor.parent
           const tail = strip.children.filter(i => i.visible && w.lengthOf(i) === 1).pop().children[0]
-          const clearance = gap + w.fit.side + (w.vertical ? 0 : 3)
+          const clearance = gap + w.fit.side + (w.vertical ? 0 : 2)
           compare(cards.collapsed, n === 3)
           fuzzyCompare(start(card(cards, 0)) - end(lead), clearance, 0.001)
           fuzzyCompare(start(tail) - end(card(cards, n - 1)), clearance, 0.001)
@@ -1450,8 +1450,9 @@ Item {
       const mark = child(app, i => i.bar !== undefined)
       const start = w.across(mark.mapToItem(app, 0, 0))
       const end = w.across(mark.mapToItem(app, mark.width, mark.height))
-      const gap = w.leading ? w.across(art) - end : start - w.across(art) - art.width
-      verify(gap >= 2, "Icon to indicator gap: " + gap)
+      // Artwork fills at most 90% of the icon's box.
+      const gap = (w.leading ? w.across(art) - end : start - w.across(art) - art.width) + art.width * 0.05
+      verify(gap >= 1.5, "Icon to indicator gap: " + gap)
       verify(start > 0 && end < w.slotSize)
       compare(art.width, w.iconSize)
       compare(art.height, w.iconSize)
@@ -1508,6 +1509,8 @@ Item {
       compare(w.iconSize, 36)
       compare(w.slotSize, data.slot)
       compare(w.fit.gap, data.gap)
+      // Icons stay centred while their own margin clears the running marks.
+      compare(w.iconOffset, 0)
       compare(body.height, data.slot + 2 * data.gap)
       compare(w.exclusiveZone, body.height + w.edgeGap)
       var app = child(w, i => i instanceof AppIcon && i.key === "w")
