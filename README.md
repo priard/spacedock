@@ -201,7 +201,10 @@ Read about the [workspace model](docs/concept.md) and
   **1–3** shift to **2–4** with their windows, pins and saved Omarchy
   layouts. The bar and `Super` + number follow the new order. Release
   outside the workspace row to cancel.
-- **Shelf.** Apps that open on whatever workspace is in front. It folds into
+- **Shelf.** A launcher for apps you use everywhere. A click opens the app on
+  the workspace in front, even if it already has a window there. A minimized
+  window is restored first. Open windows, attention cues and agent badges
+  show in the workspace sections, not on the shelf. The shelf folds into
   a stack like the other sections and opens on hover (or stays open).
   The first time Spacedock runs, before it has saved any settings, the
   shelf starts with the apps pinned to Omarchy's dock, in the same order.
@@ -220,10 +223,10 @@ Read about the [workspace model](docs/concept.md) and
   for any cards that don't fit. Hover over a card for the app name and
   window title, click to restore on the current workspace, or
   right-click to restore here, return to the original workspace, or close.
-  A hollow dot under a pin marks a minimized window. When the pin has
-  no open window on its workspace, click it to restore one there. A window
-  minimized from another workspace comes back this way if the app has no
-  open window at all.
+  A hollow dot under a workspace pin marks a minimized window. When the pin
+  has no open window on its workspace, click it to restore one there. A
+  window minimized from another workspace comes back this way if the app has
+  no open window at all.
   A shelf pin uses the current workspace. Right-click either pin for
   the same restore choices as the card.
   Restoring elsewhere leaves the pin in place and shows the running window
@@ -246,7 +249,6 @@ Read about the [workspace model](docs/concept.md) and
 - **Collapse.** Sections other than the one in front fold into a small stack
   and open out when you rest the pointer on them or go to the workspace.
   Folded sections and the shelf show up to three full-opacity icons.
-  Running apps come first on the shelf.
 - **Screen fit.** As space runs out, gaps shrink, inactive groups fold and
   icons get smaller. The dock prioritizes workspace numbers and the active
   and hovered sections. Open **»** for the remaining items. During a drag
@@ -532,7 +534,7 @@ rest):
   time. Periodic agent checks pause when all displays sleep.
 - **The top-right badge** shows the agent's state. In a herdr session,
   right-click the terminal icon to see its agents and select one to focus
-  its pane. A folded workspace or shelf shows one badge for the whole group.
+  its pane. A folded workspace shows one badge for the whole group.
   When several states apply, waiting (!) takes priority over working
   (spinning arc), followed by done (✓).
 - **T3 Code** gets a badge for its threads: a "!" when one asks a question

@@ -8,6 +8,16 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Changed
+
+- The shelf is now a launcher. Clicking an app there opens it on the current
+  workspace, even if it already has a window there. If the app has a minimized
+  window, the click restores it first.
+- Shelf icons no longer show window dots, attention cues or agent badges.
+  The app's icon in its workspace section shows them.
+- The folded shelf shows the first three apps in pin order instead of putting
+  running ones on top.
+
 ## [0.17.0] - 2026-12-22
 
 <!-- cover: Pins follow their apps | Double-click to start apps | Window titles in menus -->

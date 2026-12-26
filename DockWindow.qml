@@ -1660,7 +1660,7 @@ PanelWindow {
       Divider { visible: appsButton.visible && shelfBox.visible }
 
       // The shelf: apps that open on the workspace in front. Folded, it is a
-      // stack (running apps on top) that opens on hover or a launcher drag.
+      // stack that opens on hover or a launcher drag.
       Rectangle {
         id: shelfBox
         readonly property string dropKey: "shelf"
@@ -1673,15 +1673,7 @@ PanelWindow {
         readonly property int stackWidth: Fit.stackWidth(window.fit, count)
         readonly property int extraWidth: Math.max(0, Fit.rowWidth(window.fit, count) - Math.max(window.cellSize, stackWidth))
         readonly property bool collapsed: plan.folded && window.springKey !== dropKey
-        readonly property var stackItems: {
-          var front = [], idle = []
-          for (var i = 0; i < count && i < window.dock.shelf.length && front.length < Fit.STACK_MAX; i++) {
-            var item = window.dock.shelf[i]
-            if (item.windows.length) front.push(item)
-            else if (idle.length < Fit.STACK_MAX) idle.push(item)
-          }
-          return front.concat(idle).slice(0, Fit.STACK_MAX)
-        }
+        readonly property var stackItems: window.dock.shelf.slice(0, Math.min(count, Fit.STACK_MAX))
         readonly property real length: Math.max(shelfContent.length, window.cellSize)
         width: window.vertical ? window.slotSize : length
         height: window.vertical ? length : window.slotSize
@@ -1762,8 +1754,6 @@ PanelWindow {
               setSource(Qt.resolvedUrl("IconStack.qml"), {
                 dockWindow: window,
                 items: Qt.binding(function() { return shelfBox.stackItems }),
-                agentState: Qt.binding(function() { return shelfBox.collapsed ? window.dock.itemsAgentState(window.dock.shelf) : "" }),
-                urgent: Qt.binding(function() { return shelfBox.collapsed && window.dock.config.attention === "bounce" && window.dock.itemsUrgent(window.dock.shelf) }),
                 enabled: Qt.binding(function() { return shelfBox.collapsed })
               })
             }
