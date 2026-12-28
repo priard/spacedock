@@ -8,6 +8,18 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Added
+
+- Brazilian Portuguese translation, used when Omarchy's language is `pt-BR`.
+  Thanks to [@silvaivanilto](https://github.com/silvaivanilto) for translating
+  Spacedock in [#4](https://github.com/priard/spacedock/pull/4).
+
+### Fixed
+
+- Quick Look writes file sizes with the decimal separator of Omarchy's
+  language. Thanks to [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#4](https://github.com/priard/spacedock/pull/4).
+
 ## [0.17.1] - 2026-12-28
 
 ### Changed

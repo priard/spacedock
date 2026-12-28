@@ -55,7 +55,7 @@ For unattended setup, set `"onboardingHideDock": true` in
 **Hide dock** action once. Spacedock waits for unlock, checks that the dock
 is active and clears the flag before acting. Disabling the built-in plugin
 always requires a separate choice. Spacedock follows Omarchy’s display language.
-English and Polish are available.
+English, Polish and Brazilian Portuguese are available.
 
 ### Launcher shortcut
 

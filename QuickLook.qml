@@ -48,7 +48,7 @@ Rectangle {
     var units = ["B", "KB", "MB", "GB", "TB"]
     var i = 0
     while (bytes >= 1000 && i < units.length - 1) { bytes /= 1000; i++ }
-    return (i ? bytes.toFixed(bytes < 10 ? 1 : 0) : bytes) + " " + units[i]
+    return Commons.I18n.formatNumber(bytes, i && bytes < 10 ? 1 : 0) + " " + units[i]
   }
 
   visible: entry !== null && innerW > 0 && innerH > 0
