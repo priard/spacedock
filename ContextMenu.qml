@@ -221,7 +221,8 @@ Rectangle {
   height: Math.min(Math.max(0, room), menuColumn.implicitHeight + Style.spacing.sm * 2)
   radius: Model.corner(Style.cornerRadius, 8)
   color: Commons.Color.menu.background
-  border.width: Style.normalBorderWidth
+  border.pixelAligned: false
+  border.width: Model.stroke(Style.normalBorderWidth, menu.pixelScale)
   border.color: Commons.Color.menu.border
 
   Flickable {

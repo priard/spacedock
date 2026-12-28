@@ -111,7 +111,8 @@ Item {
     anchors.fill: parent
     radius: Model.corner(Style.cornerRadius, 8)
     color: Style.hoverFill
-    border.width: icon.highlighted ? 1 : 0
+    border.pixelAligned: false
+    border.width: Model.stroke(icon.highlighted ? 1 : 0, icon.dockWindow.pixelScale)
     border.color: icon.dock.ink.accent
     visible: icon.highlighted || (icon.hovered && icon.dock.config.hover === "glow")
   }
@@ -146,7 +147,8 @@ Item {
     radius: icon.dock.radius > 0 ? height / 2 : 0
     antialiasing: radius > 0
     color: icon.dock.iconPalette.badgeFill || icon.dock.iconPalette.background
-    border.width: 1
+    border.pixelAligned: false
+    border.width: Model.stroke(1, icon.dockWindow.pixelScale)
     border.color: icon.dock.iconPalette.badgeBorder || icon.dock.iconPalette.accent
     Text {
       id: badge

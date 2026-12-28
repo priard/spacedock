@@ -56,7 +56,8 @@ Rectangle {
   height: Math.max(1, Math.min(maxHeight, entries.length * rowHeight + 2 * pad))
   radius: Model.corner(Style.cornerRadius, 8)
   color: Commons.Color.menu.background
-  border.width: Style.normalBorderWidth
+  border.pixelAligned: false
+  border.width: Model.stroke(Style.normalBorderWidth, menu.dockWindow.pixelScale)
   border.color: Commons.Color.menu.border
 
   function label(e, item) {

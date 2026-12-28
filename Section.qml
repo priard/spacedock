@@ -181,7 +181,8 @@ Item {
     radius: Model.innerRadius(sec.dock.radius, sec.dockWindow.gap)
     color: Commons.Color.popups.background
     border.color: Util.alpha(sec.dock.ink.accent, 0.7)
-    border.width: sec.standalone ? 0 : Style.normalBorderWidth
+    border.pixelAligned: false
+    border.width: Model.stroke(sec.standalone ? 0 : Style.normalBorderWidth, sec.dockWindow.pixelScale)
     opacity: sec.lifted ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: sec.dock.duration(140) } }
@@ -203,7 +204,8 @@ Item {
       // Not "transparent": that is black at zero alpha, so the fade would flash grey.
       return Util.alpha(sec.dockWindow.bare ? sec.dock.workspaceFill : Style.selectedAccentFill, 0)
     }
-    border.width: sec.dropTarget && !sec.standalone ? 1 : 0
+    border.pixelAligned: false
+    border.width: Model.stroke(sec.dropTarget && !sec.standalone ? 1 : 0, sec.dockWindow.pixelScale)
     border.color: sec.ink.accent
     Behavior on color { ColorAnimation { duration: sec.dock.duration(180) } }
   }

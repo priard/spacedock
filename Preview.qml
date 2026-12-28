@@ -159,7 +159,8 @@ Item {
     anchors.fill: parent
     radius: Model.corner(Style.cornerRadius, 10)
     color: Commons.Color.popups.background
-    border.width: Style.normalBorderWidth
+    border.pixelAligned: false
+    border.width: Model.stroke(Style.normalBorderWidth, preview.dockWindow.pixelScale)
     border.color: Commons.Color.popups.border
   }
 
@@ -237,7 +238,8 @@ Item {
           anchors.fill: parent
           radius: Style.cornerRadius > 0 ? 3 : 0
           color: "transparent"
-          border.width: tileMouse.containsMouse ? 2 : 1
+          border.pixelAligned: false
+          border.width: Model.stroke(tileMouse.containsMouse ? 2 : 1, preview.dockWindow.pixelScale)
           border.color: tileMouse.containsMouse ? Commons.Color.accent : Util.alpha(Commons.Color.foreground, 0.15)
         }
 

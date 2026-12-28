@@ -212,7 +212,8 @@ Item {
         height: marks.vertical ? length : icon.dockWindow.spacing.dot
         radius: icon.dockWindow.dock.radius > 0 ? icon.dockWindow.spacing.dot / 2 : 0
         color: hollow ? "transparent" : bar ? icon.ink.accent : icon.ink.text
-        border.width: hollow ? 1 : 0
+        border.pixelAligned: false
+        border.width: Model.stroke(hollow ? 1 : 0, icon.dockWindow.pixelScale)
         border.color: icon.ink.text
         opacity: icon.awayWs ? 0.4 : 1
         Behavior on length { NumberAnimation { duration: icon.dockWindow.dock.duration(160); easing.type: Easing.OutCubic } }

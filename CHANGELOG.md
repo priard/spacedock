@@ -8,6 +8,10 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Fixed
+
+- Borders have the same thickness on every side at fractional display scales.
+
 ## [0.17.0] - 2026-12-22
 
 <!-- cover: Pins follow their apps | Double-click to start apps | Window titles in menus -->

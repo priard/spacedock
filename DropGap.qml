@@ -51,7 +51,8 @@ Item {
           height: width
           radius: Model.corner(Style.cornerRadius, Math.round(width * 0.25))
           color: Util.alpha(Commons.Color.accent, 0.07)
-          border.width: Style.normalBorderWidth
+          border.pixelAligned: false
+          border.width: Model.stroke(Style.normalBorderWidth, gap.dockWindow.pixelScale)
           border.color: Util.alpha(Commons.Color.accent, 0.35)
           opacity: inner.progress
           scale: inner.progress

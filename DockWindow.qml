@@ -1474,7 +1474,8 @@ PanelWindow {
     height: window.vertical ? length : window.dockThickness
     radius: dock.radius
     color: window.dock.fill
-    border.width: dock.config.border ? Math.max(1, Style.normalBorderWidth) : 0
+    border.pixelAligned: false
+    border.width: Model.stroke(dock.config.border ? Math.max(1, Style.normalBorderWidth) : 0, window.pixelScale)
     border.color: {
       if (dock.borderColor !== undefined) return dock.borderColor
       var b = Model.dockBorder(body.color, dock.wallpaperTone !== undefined ? dock.wallpaperTone : body.color)
@@ -1570,7 +1571,8 @@ PanelWindow {
         radius: Model.corner(Style.cornerRadius, 8)
         color: pinZone.selected ? Commons.Color.accent : Commons.Color.popups.background
         border.color: Commons.Color.accent
-        border.width: 1
+        border.pixelAligned: false
+        border.width: Model.stroke(1, window.pixelScale)
         Text {
           id: pinLabel
           anchors.centerIn: parent
@@ -1687,7 +1689,8 @@ PanelWindow {
         height: window.vertical ? length : window.slotSize
         radius: Model.corner(Style.cornerRadius, 8)
         color: window.dropTarget === "shelf" ? Style.hoverFill : "transparent"
-        border.width: window.dropTarget === "shelf" ? 1 : 0
+        border.pixelAligned: false
+        border.width: Model.stroke(window.dropTarget === "shelf" ? 1 : 0, window.pixelScale)
         border.color: window.dock.ink.accent
 
         HoverHandler { id: shelfHover }
@@ -2006,7 +2009,8 @@ PanelWindow {
     height: tipText.implicitHeight + Style.spacing.sm * 2
     radius: Model.corner(Style.cornerRadius, 6)
     color: Commons.Color.tooltip.background
-    border.width: Style.normalBorderWidth
+    border.pixelAligned: false
+    border.width: Model.stroke(Style.normalBorderWidth, window.pixelScale)
     border.color: Commons.Color.tooltip.border
     Text {
       id: tipText

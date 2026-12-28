@@ -79,7 +79,8 @@ Item {
     height: card.bubbleHeight
     radius: Model.corner(Style.cornerRadius, 10)
     color: card.popupBg
-    border.width: card.bw
+    border.pixelAligned: false
+    border.width: Model.stroke(card.bw, card.dockWindow.pixelScale)
     border.color: Commons.Color.popups.border
     clip: true
 
@@ -274,7 +275,8 @@ Item {
       rotation: 45
       antialiasing: true
       color: card.popupBg
-      border.width: card.bw
+      border.pixelAligned: false
+      border.width: Model.stroke(card.bw, card.dockWindow.pixelScale)
       border.color: Commons.Color.popups.border
       x: card.pos === "left" ? beakClip.width - width / 2
         : card.pos === "right" ? -width / 2
@@ -302,7 +304,8 @@ Item {
     height: Math.round(card.fontSize * 2.15)
     radius: Model.corner(Style.cornerRadius, 6)
     color: btn.fill
-    border.width: 1
+    border.pixelAligned: false
+    border.width: Model.stroke(1, card.dockWindow.pixelScale)
     border.color: btn.primary ? Commons.Color.accent
       : btnMouse.containsMouse ? Util.alpha(card.textColor, 0.3) : Util.alpha(card.textColor, 0.16)
     Text {

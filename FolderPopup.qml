@@ -226,7 +226,8 @@ Item {
             height: bladeName.implicitHeight + Style.spacing.sm * 2
             radius: Style.cornerRadius > 0 ? height / 2 : 0
             color: bladeMouse.containsMouse ? Commons.Color.menu.selectedBackground : Commons.Color.popups.background
-            border.width: Style.normalBorderWidth
+            border.pixelAligned: false
+            border.width: Model.stroke(Style.normalBorderWidth, pop.dockWindow.pixelScale)
             border.color: Commons.Color.popups.border
             Text {
               id: bladeName
@@ -319,7 +320,8 @@ Item {
     height: header.height + viewH + footer.height + pad * 3
     radius: Model.corner(Style.cornerRadius, 12)
     color: Commons.Color.popups.background
-    border.width: Style.normalBorderWidth
+    border.pixelAligned: false
+    border.width: Model.stroke(Style.normalBorderWidth, pop.dockWindow.pixelScale)
     border.color: Commons.Color.popups.border
     opacity: pop.grow
     transform: Translate {
