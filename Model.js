@@ -2066,6 +2066,14 @@ function workspacePill(fill, wallpaper) {
   return c
 }
 
+// A border width in whole device pixels. At scale 1.25 a border of 1 covers
+// 1.25 pixels, and each side rounds to one or two depending on where it falls.
+// Needs border.pixelAligned: false, or Qt rounds the width back.
+function stroke(width, scale) {
+  var s = typeof scale === "number" && isFinite(scale) && scale > 0 ? scale : 1
+  return width > 0 ? Math.max(1, Math.round(width * s)) / s : 0
+}
+
 // Snap a 1 px logical divider to an exact device-pixel column centred on its
 // slot so fractional scales never draw neighbouring dividers at uneven widths.
 function hairline(globalX, scale) {
@@ -2224,7 +2232,7 @@ if (typeof module !== "undefined") module.exports = {
   trashCount: trashCount, trashArt: trashArt,
   driveArt: driveArt, parseDrives: parseDrives, DRIVE_ICON: DRIVE_ICON,
   deviceArt: deviceArt, TAILNET_FOLDS: TAILNET_FOLDS, tailnetFolded: tailnetFolded, parseTailnet: parseTailnet, currentPeer: currentPeer, osGlyph: osGlyph,
-  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, workspacePill: workspacePill, hairline: hairline,
+  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, workspacePill: workspacePill, hairline: hairline, stroke: stroke,
   omarchyDockModes: omarchyDockModes, OMARCHY_DOCK_CHOICES: OMARCHY_DOCK_CHOICES, omarchyDockMode: omarchyDockMode, omarchyDockBackgroundRestore: omarchyDockBackgroundRestore, omarchyPins: omarchyPins,
   parsePluginEnabled: parsePluginEnabled, hideDockOnSetup: hideDockOnSetup,
   omarchyDockState: omarchyDockState, omarchyDockPlan: omarchyDockPlan,

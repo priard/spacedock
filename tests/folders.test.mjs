@@ -529,6 +529,7 @@ function popupComponents(home) {
   mkdirSync(join(home, "Commons"))
   for (const [type, body] of Object.entries({
     Style: `property real fontScale: 1
+      property var font: ({ family: "monospace" })
       property int cornerRadius: 0
       property int normalBorderWidth: 1
       property color hoverFill: "gray"

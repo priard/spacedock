@@ -218,6 +218,7 @@ PanelWindow {
     function load() {
       setSource(Qt.resolvedUrl("QuickLook.qml"), {
         dock: overlay.dock,
+        pixelScale: Qt.binding(function() { return overlay.dockWindow.pixelScale || 1 }),
         maxW: Qt.binding(function() { return overlay.lookRoom ? Math.min(900, overlay.lookRoom.width) : 0 }),
         maxH: Qt.binding(function() { return overlay.lookRoom ? overlay.lookRoom.height : 0 }),
         entry: Qt.binding(function() {

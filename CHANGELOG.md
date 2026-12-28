@@ -14,11 +14,31 @@ All notable changes to Spacedock. The format follows
   Thanks to [@silvaivanilto](https://github.com/silvaivanilto) for translating
   Spacedock in [#4](https://github.com/priard/spacedock/pull/4).
 
+### Changed
+
+- The dock, its menus, previews and settings consistently use the font set in
+  Omarchy. The settings and welcome dialogs are larger to fit it. Thanks to
+  [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#5](https://github.com/priard/spacedock/pull/5).
+- The settings are an ordinary window that Hyprland tiles or floats and adds
+  a titlebar to, without adding a Quickshell icon to the dock. Clicking
+  elsewhere no longer closes it; Escape still does. Thanks to
+  [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#5](https://github.com/priard/spacedock/pull/5).
+- The settings follow the look of Omarchy's apps, with a header, outline icons
+  in the sidebar and thin dividers. Thanks to
+  [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#5](https://github.com/priard/spacedock/pull/5).
+
 ### Fixed
 
 - Quick Look writes file sizes with the decimal separator of Omarchy's
   language. Thanks to [@silvaivanilto](https://github.com/silvaivanilto) in
   [#4](https://github.com/priard/spacedock/pull/4).
+- Borders have the same thickness on every side at fractional display scales,
+  and the settings no longer cut off the left border of buttons. Thanks to
+  [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#5](https://github.com/priard/spacedock/pull/5).
 
 ## [0.17.1] - 2026-12-28
 

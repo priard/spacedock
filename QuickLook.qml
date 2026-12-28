@@ -12,6 +12,7 @@ Rectangle {
 
   property var entry: null
   property var dock: null
+  property real pixelScale: 1
   // Room it may take.
   property real maxW: 600
   property real maxH: 400
@@ -53,7 +54,8 @@ Rectangle {
 
   visible: entry !== null && innerW > 0 && innerH > 0
   color: Commons.Color.popups.background
-  border.width: Style.normalBorderWidth
+  border.pixelAligned: false
+  border.width: Model.stroke(Style.normalBorderWidth, look.pixelScale)
   border.color: Commons.Color.popups.border
   radius: Model.corner(Style.cornerRadius, 12)
 
@@ -121,6 +123,7 @@ Rectangle {
     textFormat: Text.PlainText
     elide: Text.ElideMiddle
     color: Util.alpha(Commons.Color.popups.text, 0.7)
+    font.family: Style.font.family
     font.pixelSize: Math.round(13 * Style.fontScale)
   }
 

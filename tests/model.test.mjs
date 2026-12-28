@@ -1120,3 +1120,13 @@ test("pinnedCount counts pinned items without altering order or throwing on empt
   assert.equal(M.pinnedCount([]), 0)
   assert.equal(M.pinnedCount([{ pinned: true }, { pinned: false }, { pinned: true }]), 2)
 })
+
+test("borders cover whole device pixels at every scale", () => {
+  for (const scale of [1, 1.25, 1.333, 1.5, 1.6, 2, 3]) {
+    const device = M.stroke(1, scale) * scale
+    assert.ok(device >= 1 && Math.abs(device - Math.round(device)) < 1e-9, scale)
+  }
+  assert.equal(M.stroke(1, 1.25), 0.8)
+  assert.equal(M.stroke(0, 1.25), 0)
+  assert.equal(M.stroke(2, undefined), 2)
+})
