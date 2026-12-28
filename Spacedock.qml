@@ -310,6 +310,8 @@ Item {
       } else if (event.name === "configreloaded") {
         root._lastBlurSig = ""
         root.applyBlur()
+        root._lastSettingsRule = ""
+        root.applySettingsRule()
         // Workspaces with no layout of their own follow Hyprland's.
         if (root.config.layoutIcons) layoutRead.restart()
       }
@@ -371,8 +373,18 @@ Item {
       + "_G.spacedock_blur_sig = \"" + sig + "\" end"])
   }
   Timer { id: blurDebounce; interval: 120; onTriggered: root.applyBlur() }
+  readonly property string settingsTitle: root.t("menu.settings")
+  property string _lastSettingsRule: ""
+  onSettingsTitleChanged: applySettingsRule()
+  function applySettingsRule() {
+    var lua = Model.settingsWindowRule(root.settingsTitle)
+    if (!lua || lua === root._lastSettingsRule) return
+    root._lastSettingsRule = lua
+    Quickshell.execDetached(["hyprctl", "eval", lua])
+  }
   Component.onCompleted: {
     if (settings.loaded) blurDebounce.restart()
+    applySettingsRule()
     backdropRead.restart()
   }
 

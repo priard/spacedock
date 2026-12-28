@@ -20,10 +20,10 @@ All notable changes to Spacedock. The format follows
   Omarchy. The settings and welcome dialogs are larger to fit it. Thanks to
   [@silvaivanilto](https://github.com/silvaivanilto) in
   [#5](https://github.com/priard/spacedock/pull/5).
-- The settings are an ordinary window that Hyprland tiles or floats and adds
-  a titlebar to, without adding a Quickshell icon to the dock. Clicking
-  elsewhere no longer closes it; Escape still does. Thanks to
-  [@silvaivanilto](https://github.com/silvaivanilto) in
+- The settings now open as a centered floating Omarchy window with its native
+  titlebar (and can still be tiled, moved or minimized), without adding a
+  Quickshell icon to the dock. Clicking elsewhere no longer closes it; Escape
+  still does. Thanks to [@silvaivanilto](https://github.com/silvaivanilto) in
   [#5](https://github.com/priard/spacedock/pull/5).
 - The settings follow the look of Omarchy's apps, with a header, outline icons
   in the sidebar and thin dividers. Thanks to

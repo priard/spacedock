@@ -1146,3 +1146,16 @@ test("isSettingsWindow matches only Spacedock's own Quickshell settings window",
   assert.equal(M.isSettingsWindow({ toplevel: { appId: "org.quickshell", title: "Spacedock settings" } }, ""), false)
   assert.equal(M.isSettingsWindow(null, "Spacedock settings"), false)
 })
+
+test("settingsWindowRule builds a safe floating Hyprland rule for any translated title", () => {
+  const en = M.settingsWindowRule("Spacedock settings")
+  assert.match(en, /class = "\^org\\\\\.quickshell\$"/)
+  assert.match(en, /title = "\^Spacedock settings\$"/)
+  assert.match(en, /float = true, center = true/)
+  const pt = M.settingsWindowRule("Configurações do Spacedock")
+  assert.match(pt, /title = "\^Configurações do Spacedock\$"/)
+  const tricky = M.settingsWindowRule('Spacedock (v1.0) "test" \\ [a]')
+  assert.match(tricky, /title = "\^Spacedock \\\\\(v1\\\\\.0\\\\\) \\"test\\" \\\\\\\\ \\\\\[a\\\\\]\$"/)
+  assert.equal(M.settingsWindowRule(""), "")
+  assert.equal(M.settingsWindowRule("line1\nline2"), "")
+})

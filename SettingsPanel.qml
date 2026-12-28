@@ -4,10 +4,10 @@ import qs.Commons
 import qs.Commons as Commons
 import "Model.js" as Model
 
-// Settings and About, an ordinary window that Hyprland tiles, floats and
-// titles like any other. Opened from the menu button's right-click menu or
-// `omarchy-shell spacedock settings`; Escape closes it. Every change is
-// written at once.
+// Settings and About, opened as a centered floating Omarchy window (with its
+// native titlebar; Hyprland can still tile, move or resize it). Opened from
+// the menu button's right-click menu or `omarchy-shell spacedock settings`;
+// Escape closes it. Every change is written at once.
 FloatingWindow {
   id: panel
 
