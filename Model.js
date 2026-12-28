@@ -889,6 +889,9 @@ function svgAttrs(a) {
   for (var k in a) out += " " + k + "=\"" + a[k] + "\""
   return out
 }
+function svgEsc(value) {
+  return String(value || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
 function svgEl(tag, a) { return "<" + tag + svgAttrs(a) + "/>" }
 // A glyph `size` units across, centred on (cx, cy).
 function svgGlyph(name, cx, cy, size, color, stroke) {
@@ -909,7 +912,7 @@ function svgBadge(ext, x, bottom, pal, color, centred) {
   var fg = parseCss(pal.background)
   var ink = bg && fg ? toCss(readable(fg, bg, 4.5)) : pal.background
   return svgEl("rect", { x: left, y: bottom - h, width: w, height: h, fill: color })
-    + "<text x=\"" + (left + w / 2) + "\" y=\"" + (bottom - 3) + "\" text-anchor=\"middle\" font-family=\"" + pal.font
+    + "<text x=\"" + (left + w / 2) + "\" y=\"" + (bottom - 3) + "\" text-anchor=\"middle\" font-family=\"" + svgEsc(pal.font || "monospace")
     + "\" font-size=\"9\" font-weight=\"bold\" fill=\"" + ink + "\">" + text + "</text>"
 }
 function svgArt(body) {
@@ -2223,7 +2226,7 @@ function deviceArt(glyph, pal) {
   return svgArt(svgEl("rect", { x: 6.5, y: 0.5, width: 115, height: 70, rx: r, fill: pal.accent })
     + svgEl("rect", { x: 56, y: 70.5, width: 16, height: 13, fill: pal.accent, "fill-opacity": ".6" })
     + svgEl("rect", { x: 36.5, y: 83.5, width: 55, height: 8, rx: Math.min(r, 4), fill: pal.accent })
-    + "<text x=\"64\" y=\"55\" text-anchor=\"middle\" font-family=\"" + pal.glyphFont
+    + "<text x=\"64\" y=\"55\" text-anchor=\"middle\" font-family=\"" + svgEsc(pal.glyphFont || "monospace")
     + "\" font-size=\"56\" fill=\"" + pal.background + "\">" + glyph + "</text>")
 }
 

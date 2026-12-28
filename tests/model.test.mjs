@@ -1130,3 +1130,11 @@ test("borders cover whole device pixels at every scale", () => {
   assert.equal(M.stroke(0, 1.25), 0)
   assert.equal(M.stroke(2, undefined), 2)
 })
+
+test("SVG labels escape font families and fall back cleanly", () => {
+  const pal = { background: "#000", foreground: "#fff", lighter: "#222", dark: "#111", muted: "#888", accent: "#0af", colors: {}, radius: 4, font: 'JetBrains "Mono" & <NF>' }
+  const badge = M.kindArt("text", "md", "", pal)
+  assert.match(badge, /font-family="JetBrains &quot;Mono&quot; &amp; &lt;NF&gt;"/)
+  const device = M.deviceArt("󰌽", { ...pal, glyphFont: 'Font"A' })
+  assert.match(device, /font-family="Font&quot;A"/)
+})

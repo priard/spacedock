@@ -935,7 +935,7 @@ Item {
       accent: root.css(Commons.Color.accent),
       colors: c,
       radius: root.artRadius,
-      font: "monospace"
+      font: Style.font.family
     }
   }
   function svgSource(svg) {

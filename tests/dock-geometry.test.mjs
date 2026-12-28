@@ -75,7 +75,7 @@ test("Qt Quick lays out the dock within the plan", t => {
       property var popups: menu
       property var tooltip: menu
     }`,
-    I18n: "QtObject { function formatNumber(n) { return String(n) } }",
+    I18n: "QtObject { function formatNumber(n, decimals) { return decimals === undefined ? String(n) : Number(n).toFixed(decimals) } }",
     Util: "QtObject { function alpha(c, a) { return Qt.alpha(c, a) } }"
   })
 

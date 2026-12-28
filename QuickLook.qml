@@ -99,7 +99,7 @@ Rectangle {
       textFormat: Text.PlainText
       wrapMode: Text.NoWrap
       color: Commons.Color.popups.text
-      font.family: "monospace"
+      font.family: Style.font.family
       font.pixelSize: Math.round(13 * Style.fontScale)
     }
 
