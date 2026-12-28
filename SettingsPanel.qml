@@ -21,7 +21,8 @@ FloatingWindow {
   color: Commons.Color.popups.background
   implicitWidth: Math.round(1040 * Style.fontScale)
   implicitHeight: Math.round(700 * Style.fontScale)
-  minimumSize: Qt.size(Math.round(480 * Style.fontScale), Math.round(320 * Style.fontScale))
+  minimumSize: Qt.size(Math.round(480 * Style.fontScale),
+    Math.max(Math.round(380 * Style.fontScale), header.height + navColumn.y + navColumn.implicitHeight + Style.spacing.md))
   visible: dock.settingsOpen
   // Closed by the compositor, from its titlebar or a shortcut.
   onClosed: panel.close()
@@ -43,7 +44,7 @@ FloatingWindow {
   readonly property var pages: ["appearance", "icons", "behavior", "workspaces", "shelf", "folders", "extras", "about"]
   // Material Design outlines from the Nerd Font Omarchy ships, as in its apps.
   readonly property var pageIcons: ({
-    appearance: 0xF0E0C, icons: 0xF11D9, behavior: 0xF062E, workspaces: 0xF0A1D,
+    appearance: 0xF0E0C, icons: 0xF0832, behavior: 0xF062E, workspaces: 0xF0A1D,
     shelf: 0xF10A9, folders: 0xF0256, extras: 0xF0A66, about: 0xF02FD
   })
   readonly property color line: Util.alpha(panel.text, 0.2)
@@ -89,6 +90,7 @@ FloatingWindow {
       height: card.height - y
       clip: true
       Column {
+        id: navColumn
         x: Style.spacing.md
         // Put the first label level with the first one of the page.
         y: panel.pad - Math.round(panel.fontSize * 0.65)
@@ -121,6 +123,8 @@ FloatingWindow {
               visible: !card.narrow
               anchors.verticalCenter: parent.verticalCenter
               x: navIcon.x + navIcon.width + Style.spacing.xl
+              width: Math.max(0, nav.width - x - Style.spacing.md)
+              elide: Text.ElideRight
               text: panel.t("settings.page." + nav.modelData)
               color: nav.ink
               font.family: Style.font.family

@@ -126,8 +126,13 @@ Item {
     }
     return out
   }
-  // Only normal workspaces contribute icons and window actions.
+  // Only normal workspaces contribute windows and window actions.
   readonly property var windows: root.mappedWindows.filter(function(w) { return w.ws >= 1 })
+  // Hide Spacedock's own settings window from dock sections so it never
+  // appears as a pinnable org.quickshell app while staying focusable and minimizable.
+  readonly property var appWindows: root.windows.filter(function(w) {
+    return !Model.isSettingsWindow(w, root.t("menu.settings"))
+  })
   // Windows minimized to special:minimized, shown in the dock's minimized tray.
   readonly property var minimizedWindows: root.mappedWindows.filter(function(w) { return w.minimized === true })
 
@@ -150,10 +155,10 @@ Item {
     onSnapshot: function(contents) { root.monitorBlocks = Model.parseMonitorBlocks(contents) }
   }
   function sectionsFor(block, monitorName, monitorWs) {
-    return Model.buildSections(root.shownPins, root.windows, monitorWs, root.config.defaultSpaces ? 5 : 0,
+    return Model.buildSections(root.shownPins, root.appWindows, monitorWs, root.config.defaultSpaces ? 5 : 0,
       { block: block, monitor: monitorName })
   }
-  readonly property var shelf: root.config.shelf ? Model.shelfItems(root.shownPins, root.windows) : []
+  readonly property var shelf: root.config.shelf ? Model.shelfItems(root.shownPins, root.appWindows) : []
 
   // ---- whole workspaces --------------------------------------------------
 
@@ -1577,7 +1582,7 @@ Item {
   function settingsWindow() {
     var title = root.t("menu.settings")
     return root.windows.concat(root.minimizedWindows).find(function(w) {
-      return w.toplevel && w.toplevel.appId === "org.quickshell" && w.toplevel.title === title
+      return Model.isSettingsWindow(w, title)
     }) || null
   }
   function focusSettings() {

@@ -1138,3 +1138,11 @@ test("SVG labels escape font families and fall back cleanly", () => {
   const device = M.deviceArt("󰌽", { ...pal, glyphFont: 'Font"A' })
   assert.match(device, /font-family="Font&quot;A"/)
 })
+
+test("isSettingsWindow matches only Spacedock's own Quickshell settings window", () => {
+  assert.equal(M.isSettingsWindow({ toplevel: { appId: "org.quickshell", title: "Spacedock settings" } }, "Spacedock settings"), true)
+  assert.equal(M.isSettingsWindow({ toplevel: { appId: "org.quickshell", title: "Omarchy shell – dev gallery" } }, "Spacedock settings"), false)
+  assert.equal(M.isSettingsWindow({ toplevel: { appId: "foot", title: "Spacedock settings" } }, "Spacedock settings"), false)
+  assert.equal(M.isSettingsWindow({ toplevel: { appId: "org.quickshell", title: "Spacedock settings" } }, ""), false)
+  assert.equal(M.isSettingsWindow(null, "Spacedock settings"), false)
+})

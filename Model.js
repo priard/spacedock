@@ -2069,6 +2069,12 @@ function workspacePill(fill, wallpaper) {
   return c
 }
 
+// Spacedock's own settings window is a regular Quickshell toplevel. Identify
+// it by app id and translated title so the dock can focus or hide it cleanly.
+function isSettingsWindow(w, title) {
+  return !!(w && w.toplevel && w.toplevel.appId === "org.quickshell" && title && w.toplevel.title === title)
+}
+
 // A border width in whole device pixels. At scale 1.25 a border of 1 covers
 // 1.25 pixels, and each side rounds to one or two depending on where it falls.
 // Needs border.pixelAligned: false, or Qt rounds the width back.
@@ -2235,7 +2241,7 @@ if (typeof module !== "undefined") module.exports = {
   trashCount: trashCount, trashArt: trashArt,
   driveArt: driveArt, parseDrives: parseDrives, DRIVE_ICON: DRIVE_ICON,
   deviceArt: deviceArt, TAILNET_FOLDS: TAILNET_FOLDS, tailnetFolded: tailnetFolded, parseTailnet: parseTailnet, currentPeer: currentPeer, osGlyph: osGlyph,
-  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, workspacePill: workspacePill, hairline: hairline, stroke: stroke,
+  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, workspacePill: workspacePill, hairline: hairline, stroke: stroke, isSettingsWindow: isSettingsWindow,
   omarchyDockModes: omarchyDockModes, OMARCHY_DOCK_CHOICES: OMARCHY_DOCK_CHOICES, omarchyDockMode: omarchyDockMode, omarchyDockBackgroundRestore: omarchyDockBackgroundRestore, omarchyPins: omarchyPins,
   parsePluginEnabled: parsePluginEnabled, hideDockOnSetup: hideDockOnSetup,
   omarchyDockState: omarchyDockState, omarchyDockPlan: omarchyDockPlan,
