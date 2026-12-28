@@ -8,6 +8,8 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.17.1] - 2026-12-28
+
 ### Changed
 
 - The shelf is now a launcher. Clicking an app there opens it on the current
