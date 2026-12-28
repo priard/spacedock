@@ -17,7 +17,10 @@ answers "what runs where" and "where does this app belong".
   whatever runs on that workspace unpinned. Windows of a shelf app show in the
   section of the workspace they are on.
 - **The shelf is for apps you use everywhere** (a browser, the file manager):
-  clicking one opens it on the workspace in front.
+  clicking one opens it on the workspace in front, whether or not it already
+  runs. A minimized window comes back first. The shelf launches and the
+  sections show what runs, so shelf icons carry no dots, attention cues or
+  agent badges.
 - **A workspace is a set.** Double-clicking the number of a workspace where
   nothing runs goes there and starts its pinned apps, which sets up "mail".
   A single click only goes there, unless set to start them too.

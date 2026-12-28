@@ -105,7 +105,7 @@ test("a pin on a different workspace restores just its window and leaves the spe
   root.minimizedWindows = mapped({windowKey: id => id}, {toplevels: {values}}, M)
   assert.deepEqual(root.minimizedWindows.map(w => w.originWs), [5, 5, 6])
   assert.deepEqual(root.minimizedWindows[0].size, [900, 600])
-  const item = { key: "music", pinned: true, windows: [], here: [] }
+  const item = { key: "music", pinned: true, windows: [] }
   root.activateInSection(item, 5)
   assert.ok(commands.every(c => c.includes('window = "address:0xa0"')))
   assert.equal(commands.filter(c => c.includes("window.move")).length, 1)
@@ -143,6 +143,23 @@ test("a pin follows its app to another workspace instead of launching it again",
   root.minimizedWindows = []
   root.activateInSection(item, 5)
   assert.deepEqual(launched, ["music"])
+})
+
+test("the shelf launches on the workspace in front unless a window is minimized", () => {
+  const { root, commands } = actions()
+  const launched = []
+  root.launch = key => launched.push(key)
+  root.windows = [{ key: "web", ws: 1, address: "0xa", focused: true }, { key: "web", ws: 3, address: "0xb" }]
+  const item = M.shelfItems({ shelf: ["web"] }, root.windows)[0]
+  root.activateOnShelf(item)
+  assert.deepEqual(launched, ["web"])
+  assert.deepEqual(commands, [])
+  // Even with a window right here, the parked one comes back first.
+  root.minimizedWindows = [{ key: "web", originWs: 3, address: "0xc", tags: [], toplevel: {} }]
+  root.activateOnShelf(item)
+  assert.ok(commands.some(c => c.includes('move({ workspace = "1"') && c.includes("0xc")))
+  assert.ok(commands.every(c => c.includes("0xc")))
+  assert.deepEqual(launched, ["web"])
 })
 
 test("an empty workspace starts its pins only as set and never an app open elsewhere", () => {

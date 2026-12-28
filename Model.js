@@ -485,8 +485,8 @@ function buildSections(pins, windows, activeWs, base, place) {
   return out
 }
 
-// The shelf: its pins, each with its windows anywhere and on the active one.
-function shelfItems(pins, windows, activeWs) {
+// The shelf: its pins, each with its windows on every workspace.
+function shelfItems(pins, windows) {
   var list = pins[SHELF] || []
   if (!list.length) return []
   var byKey = Object.create(null)
@@ -499,10 +499,7 @@ function shelfItems(pins, windows, activeWs) {
   var out = new Array(list.length)
   for (var j = 0; j < list.length; j++) {
     var k = list[j]
-    var all = byKey[k] || []
-    var here = []
-    for (var m = 0; m < all.length; m++) if (all[m].ws === activeWs) here.push(all[m])
-    out[j] = { key: k, pinned: true, windows: all, here: here }
+    out[j] = { key: k, pinned: true, windows: byKey[k] || [] }
   }
   return out
 }

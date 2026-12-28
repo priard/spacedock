@@ -160,10 +160,9 @@ test("Omarchy's dock pins become the shelf in their order, once each", () => {
   assert.deepEqual(M.omarchyPins(undefined), [])
 })
 
-test("shelf items know their windows anywhere and here", () => {
-  const items = M.shelfItems({ shelf: ["zen"] }, [win("zen", 1), win("zen", 4)], 4)
-  assert.equal(items[0].windows.length, 2)
-  assert.deepEqual(items[0].here.map(w => w.ws), [4])
+test("shelf items know their windows on every workspace", () => {
+  const items = M.shelfItems({ shelf: ["zen"] }, [win("zen", 1), win("zen", 4)])
+  assert.deepEqual(items[0].windows.map(w => w.ws), [1, 4])
 })
 
 test("nextWindow cycles from the focused window", () => {
@@ -1112,7 +1111,7 @@ test("desktop ids are data even when they match JavaScript property names", () =
   const keys = ["constructor", "toString", "__proto__"]
   const pins = M.normalizeConfig({ pins: { shelf: keys } }).pins
   const windows = keys.map(k => win(k, 1))
-  assert.deepEqual(M.shelfItems(pins, windows, 1).map(item => item.windows[0].key), keys)
+  assert.deepEqual(M.shelfItems(pins, windows).map(item => item.windows[0].key), keys)
   assert.deepEqual(M.buildSections(pins, windows, 1)[0].items.map(item => item.key), keys)
 })
 

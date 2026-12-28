@@ -44,7 +44,7 @@ Item {
     // One screen, whose sections the fixtures set directly.
     property var monitorBlocks: ({})
     function sectionsFor(block, monitorName, monitorWs) { return sections }
-    property var shelf: Model.shelfItems(pins, [], 1)
+    property var shelf: Model.shelfItems(pins, [])
     readonly property var peers: ["A","B","C","D"].map(function(name) {
       return {id: "peer-" + name, name: name, dns: name + ".test", canSend: true}
     })
@@ -95,6 +95,7 @@ Item {
     property var urgent: ({})
     property var agentData: Model.EMPTY_AGENT
     function agentSummary() { return agentData }
+    function agentLogo() { return "" }
     function openAgentRow(row) { lastAction = "thread:" + row.id }
     function iconFor() { return "" }
     function glyphSource() { return "" }
@@ -146,7 +147,7 @@ Item {
       fake.pins = fake.initialPins
       fake.activeWs = 1
       fake.windows = [{ key: "w", ws: 1 }]
-      fake.shelf = Model.shelfItems(fake.pins, [], 1)
+      fake.shelf = Model.shelfItems(fake.pins, [])
       fake.driveFolders = fake.drives
       fake.tailnet = { devices: fake.peers }
       fake.lastAction = ""
@@ -792,7 +793,7 @@ Item {
       fake.config = fake.normalize(Object.assign({}, fake.defaults, {density:data.density, position:data.edge,
         collapse:true, collapseSingle:true, shelfCollapse:true, tailnetFold:"folded"}))
       fake.pins = {shelf:["x","y"], "1":["a"], "5":["b"]}
-      fake.shelf = Model.shelfItems(fake.pins, [], 1)
+      fake.shelf = Model.shelfItems(fake.pins, [])
       function start(item) { return w.along(item.mapToItem(w, 0, 0)) }
       function end(item) { return w.along(item.mapToItem(w, item.width, item.height)) }
       function app(parent, key) { return child(parent, i => i instanceof AppIcon && i.key === key) }
@@ -854,7 +855,7 @@ Item {
     function test_foldedArtwork() {
       fake.config = fake.normalize(Object.assign({}, fake.defaults, {collapse:true, shelfCollapse:true}))
       fake.pins = {"2":["a","b","c","d","e"], shelf:["u","v","x","y","z"]}
-      fake.shelf = Model.shelfItems(fake.pins, [], 1)
+      fake.shelf = Model.shelfItems(fake.pins, [])
       checkGeometry()
       for (var key of ["shelf","2"]) {
         var group = child(w, item => item.dropKey === key)
@@ -884,7 +885,7 @@ Item {
     function test_frozenStack(data) {
       fake.config = fake.normalize(Object.assign({}, fake.defaults, { collapse:true, shelfCollapse:true }))
       fake.pins = {"1":["a"], "2":["j","k"], shelf:["x","y"]}
-      fake.shelf = Model.shelfItems(fake.pins, [], 1)
+      fake.shelf = Model.shelfItems(fake.pins, [])
       w.width = w.fit.width
       checkGeometry()
       var group = child(w, item => item.dropKey === data.key)
@@ -893,7 +894,7 @@ Item {
       verify(group.collapsed && trash.visible)
       compare(stack.shown, 2)
       w.gridMove(Qt.point(0, 0))
-      if (data.key === "shelf") fake.shelf = Model.shelfItems(fake.initialPins, [{key:"z", ws:1}], 1)
+      if (data.key === "shelf") fake.shelf = Model.shelfItems(fake.initialPins, [{key:"z", ws:1}])
       else fake.windows = fake.windows.concat([{key:"extra", ws:2}])
       wait(40)
       verify(w.fitFrozen)
@@ -989,7 +990,7 @@ Item {
     function test_overflowRefresh(data) {
       var row = overflowRow("app", data.key)
       var pressed = row.value
-      if (data.key === "shelf") fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+      if (data.key === "shelf") fake.shelf = Model.shelfItems(fake.pins, fake.windows)
       else if (data.replace && pressed.key !== "w")
         fake.pins = Object.assign({}, fake.pins, {"1": fake.pins["1"].map(k => k === pressed.key ? "other" : k)})
       else fake.windows = [{ key:data.replace ? "other" : "w", ws:1, focused:true }]
@@ -1249,7 +1250,7 @@ Item {
       const first = {key: "x", address: "0xa", ws: 1, toplevel: {title: "First"}}
       const second = {key: "x", address: "0xb", ws: 1, toplevel: {title: "Second"}}
       fake.windows = [first, second]
-      fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+      fake.shelf = Model.shelfItems(fake.pins, fake.windows)
       const item = data.shelf ? fake.shelf[0] : fake.sections[0].items.find(i => i.key === "x")
       w.openMenu(body, item, data.shelf ? -1 : 1)
       compare(w.menuEntries[1].text, data.shelf ? "[1] First" : "First")
@@ -1269,7 +1270,7 @@ Item {
       const first = {key: "x", address: "0xa", ws: 1, toplevel: {title: "First"}}
       const second = {key: "x", address: "0xb", ws: 2, focused: true, toplevel: {title: "Second"}}
       fake.windows = [first, second]
-      fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+      fake.shelf = Model.shelfItems(fake.pins, fake.windows)
       w.openMenu(body, fake.shelf[0], -1)
       const run = w.menuEntries[1].run
       verify(!!child(w, i => i instanceof Text && i.text === "[1] First"))
@@ -1293,7 +1294,7 @@ Item {
       const first = {key: "x", address: "0xa", ws: 1, focused: true, toplevel: {title: longTitle}}
       const second = {key: "x", address: "0xb", ws: 1, focused: false, toplevel: {title: "New Tab"}}
       fake.windows = [first, second]
-      fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+      fake.shelf = Model.shelfItems(fake.pins, fake.windows)
       w.openMenu(body, fake.shelf[0], -1)
       var menu = findChild(w, "spacedockMenu")
       waitUntil(function() { return menu && menu.activeFocus })
@@ -1475,14 +1476,14 @@ Item {
         fake.windows = ["a", "other", "b"].map(id => ({
           key: "x", ws: id === "other" ? 2 : 1, address: id, focused: id === address
         }))
-        fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+        fake.shelf = Model.shelfItems(fake.pins, fake.windows)
       }
       focus("a")
       checkGeometry()
       const section = child(w, i => i instanceof AppIcon && i.key === "x" && i.ws === 1)
       const shelf = child(w, i => i instanceof AppIcon && i.key === "x" && i.ws === -1)
       checkIndicatorGap(section)
-      checkIndicatorGap(shelf)
+      verify(!child(shelf, i => i.bar !== undefined))
       const first = child(section, i => i.bar === true)
       const second = child(section, i => i.bar === false)
       compare(first.index, 0)
@@ -1493,7 +1494,6 @@ Item {
       fake.animates = true
       focus("b")
       verify(!first.bar && second.bar)
-      compare(child(shelf, i => i.bar === true).index, 1)
       // The same two marks animate from their previous lengths.
       compare(first.width, 10)
       compare(second.width, w.spacing.dot)
@@ -1502,8 +1502,39 @@ Item {
 
       fake.animates = false
       focus("other")
-      verify(!child(section, i => i.bar === true) && !child(shelf, i => i.bar === true))
+      verify(!child(section, i => i.bar === true))
       compare(second.width, w.spacing.dot)
+    }
+
+    function test_foldedShelfKeepsPinOrder() {
+      fake.config = fake.normalize(Object.assign({}, fake.defaults, { shelfCollapse: true }))
+      fake.shelf = Model.shelfItems(fake.pins, [{ key: "z", ws: 1 }])
+      const group = child(w, i => i.dropKey === "shelf")
+      const stack = child(group, i => i instanceof IconStack)
+      verify(group.collapsed)
+      compare(stack.items.map(i => i.key), ["x", "y", "z"])
+    }
+
+    // The shelf only launches: the section says what runs and what calls.
+    function test_shelfShowsNoState() {
+      fake.windows = [{ key: "x", ws: 1, address: "a", focused: true }]
+      fake.shelf = Model.shelfItems(fake.pins, fake.windows)
+      fake.minimizedWindows = [{ key: "x", originWs: 1, address: "b" }, { key: "y", originWs: 1, address: "c" }]
+      fake.urgent = { a: "pulse" }
+      fake.agentData = Object.assign({}, Model.EMPTY_AGENT, { agent: "codex", state: "waiting", count: 1 })
+      const icon = (key, ws) => child(w, i => i instanceof AppIcon && i.key === key && i.ws === ws)
+      const section = icon("x", 1)
+      waitUntil(() => section.urgent && section.agentMark)
+      verify(child(section, i => i.bar === true))
+      for (const key of ["x", "y"]) {
+        const shelf = icon(key, -1)
+        verify(!shelf.urgent && !shelf.agentMark)
+        compare(shelf.agent.state, "")
+        verify(!child(shelf, i => i.bar !== undefined))
+      }
+      fake.minimizedWindows = []
+      fake.urgent = {}
+      fake.agentData = Model.EMPTY_AGENT
     }
 
     function test_appearance_data() {
@@ -1725,7 +1756,7 @@ Item {
       var a = {key:"x", address:"0xa", ws:1, toplevel:{title:"A"}, focused:false}
       var b = {key:"x", address:"0xb", ws:data.local ? 1 : 2, toplevel:{title:"B"}, focused:true}
       fake.windows = [a, b]
-      fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+      fake.shelf = Model.shelfItems(fake.pins, fake.windows)
       w.width = data.width
       checkGeometry()
       if (data.local) w.openMenu(body, fake.sections[0].items.find(i => i.key === "x"), 1)
@@ -1744,7 +1775,7 @@ Item {
       compare(menu.currentIndex, 2)
       if (!data.local) {
         fake.windows = [Object.assign({}, a, {ws:3}), b]
-        fake.shelf = Model.shelfItems(fake.pins, fake.windows, 1)
+        fake.shelf = Model.shelfItems(fake.pins, fake.windows)
         compare(w.menuEntries[1].text, "[3] A")
       }
       menu.activate(menu.currentIndex)

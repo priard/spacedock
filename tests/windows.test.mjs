@@ -214,7 +214,7 @@ test("the window chooser is local in a section and labels every workspace on the
   }))
   const pins = { shelf: ["editor"] }
   const sections = M.buildSections(pins, windows, 2, 0)
-  const shelf = M.shelfItems(pins, windows, 2)[0]
+  const shelf = M.shelfItems(pins, windows)[0]
   // One window shows its title too: two sections can each hold one.
   assert.deepEqual(M.windowChoices(sections[0].items[0].windows, 1).map(r => [r.title, r.ws]), [["<i>Draft</i> 1", 0]])
   assert.deepEqual(M.windowChoices([], -1), [])

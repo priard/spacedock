@@ -1,9 +1,10 @@
 import QtQuick
 import "Model.js" as Model
 
-// One app in a section or on the shelf: its icon, a dot per window (a bar for
-// the focused one), a hollow dot for a minimized pin and a faint one for a
-// pin whose app only runs on another workspace. A press that
+// One app in a section or on the shelf: its icon and, in a section, a dot per
+// window (a bar for the focused one), a hollow dot for a minimized pin and a
+// faint one for a pin whose app only runs on another workspace. The shelf only
+// launches, so its icons show no dots, attention or agents. A press that
 // moves becomes a drag the dock window carries; a press that does not is a
 // click (left: activated, right: menu).
 Item {
@@ -16,15 +17,14 @@ Item {
   property var item: null
   // The workspace the icon sits in, -1 on the shelf.
   property int ws: -1
-  // Windows the dots count: those on this workspace, or on the shelf those
-  // on the one in front.
-  readonly property var dotWindows: !item ? [] : ws >= 1 ? item.windows : (item.here || [])
+  // Windows whose state the icon shows: those on this workspace.
+  readonly property var shownWindows: item && ws >= 1 ? item.windows : []
   readonly property var reach: Model.pinReach(item, ws, dockWindow.dock.windows,
     dockWindow.dock.minimizedWindows, dockWindow.dock.activeWs)
-  readonly property bool minimized: !!reach.minimized
+  readonly property bool minimized: ws >= 1 && !!reach.minimized
   // The workspace a click on this pin leads to instead, 0 for none.
   readonly property int awayWs: reach.away.length ? Model.nextWindow(reach.away).ws : 0
-  readonly property var indicators: Model.windowIndicators(dotWindows, minimized)
+  readonly property var indicators: Model.windowIndicators(shownWindows, minimized)
   readonly property bool focused: indicators.barIndex >= 0
 
   signal activated()
@@ -40,7 +40,7 @@ Item {
   readonly property string hoverStyle: dockWindow.dock.config.hover
   readonly property string attention: dockWindow.dock.config.attention
   // A window of this app asked for attention and has not been seen since.
-  readonly property string urgency: attention !== "off" && item ? Model.windowUrgency(item.windows, dockWindow.dock.urgent) : ""
+  readonly property string urgency: attention !== "off" ? Model.windowUrgency(shownWindows, dockWindow.dock.urgent) : ""
   readonly property bool urgent: urgency !== ""
   function tip() {
     var name = dockWindow.dock.nameFor(key)
@@ -155,8 +155,7 @@ Item {
 
   // The coding agents in this app's windows: their state on a badge, and
   // the agent's own icon in the corner, unless the app is that agent.
-  readonly property var agentWindows: icon.ws >= 1 ? icon.dotWindows : (icon.item ? icon.item.windows : [])
-  readonly property var agent: agentWindows.length > 0 ? icon.dockWindow.dock.agentSummary(agentWindows) : Model.EMPTY_AGENT
+  readonly property var agent: shownWindows.length > 0 ? icon.dockWindow.dock.agentSummary(shownWindows) : Model.EMPTY_AGENT
   readonly property bool agentMark: !!agent.agent && icon.key !== "omarchy-agent-" + agent.agent && icon.key !== "org.omarchy." + agent.agent
 
   Loader {

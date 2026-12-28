@@ -153,7 +153,7 @@ Item {
     return Model.buildSections(root.shownPins, root.windows, monitorWs, root.config.defaultSpaces ? 5 : 0,
       { block: block, monitor: monitorName })
   }
-  readonly property var shelf: root.config.shelf ? Model.shelfItems(root.shownPins, root.windows, root.activeWs) : []
+  readonly property var shelf: root.config.shelf ? Model.shelfItems(root.shownPins, root.windows) : []
 
   // ---- whole workspaces --------------------------------------------------
 
@@ -705,10 +705,10 @@ Item {
     if (root.goTo(ws)) root.launch(item.key)
   }
 
-  // An app on the shelf: its window on this workspace, else a minimized window
-  // of that app, else a new one here.
+  // An app on the shelf starts here, even with a window open: the sections
+  // lead to those. A minimized one comes back first, since a single-window
+  // app raising it itself would expose the whole minimized workspace.
   function activateOnShelf(item) {
-    if (item.here.length) { root.focusWindow(Model.nextWindow(item.here)); return }
     var minimized = Model.minimizedMatch(root.minimizedWindows, item.key, -1, root.activeWs)
     if (minimized) { root.restoreMinimized(minimized, root.activeWs); return }
     root.launch(item.key)
