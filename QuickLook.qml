@@ -123,6 +123,7 @@ Rectangle {
     textFormat: Text.PlainText
     elide: Text.ElideMiddle
     color: Util.alpha(Commons.Color.popups.text, 0.7)
+    font.family: Style.font.family
     font.pixelSize: Math.round(13 * Style.fontScale)
   }
 

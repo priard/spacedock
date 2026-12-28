@@ -73,7 +73,7 @@ test("Qt Quick guards minimized window thumbnails against sleep, lock and live s
     }`
   })
   mock("qs.Commons", {
-    Style: "QtObject { property int cornerRadius: 8; property int normalBorderWidth: 1; property var spacing: ({ md:6, sm:4 }) }",
+    Style: "QtObject { property var font: ({ family: 'monospace' }); property int cornerRadius: 8; property int normalBorderWidth: 1; property var spacing: ({ md:6, sm:4 }) }",
     Color: `QtObject {
       property color background: "black"
       property color foreground: "white"

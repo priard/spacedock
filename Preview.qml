@@ -291,6 +291,7 @@ Item {
         textFormat: Text.PlainText
         text: preview.pinned.length ? preview.dock.t("preview.startSet") : preview.dock.t("preview.empty")
         color: Util.alpha(Commons.Color.foreground, 0.6)
+        font.family: Style.font.family
         font.pixelSize: Math.round(preview.dockWindow.iconSize * 0.34)
       }
     }
@@ -305,6 +306,7 @@ Item {
     color: Commons.Color.foreground
     style: Text.Outline
     styleColor: Commons.Color.background
+    font.family: Style.font.family
     font.pixelSize: Math.round(preview.dockWindow.iconSize * 0.42)
     font.bold: true
   }

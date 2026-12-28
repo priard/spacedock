@@ -100,7 +100,8 @@ test("Trash delays confirmation, closes stale menus, recovers and reports partia
   write("mocks/I18n.qml", "pragma Singleton\nimport QtQuick\nQtObject { function formatNumber(n) { return String(n) } }")
   write("mocks/Style.qml", `pragma Singleton
 import QtQuick
-QtObject { property var spacing: ({ md: 4 }); property int cornerRadius: 4; property color hoverFill: "gray" }`)
+QtObject {
+  property var font: ({ family: "monospace" }); property var spacing: ({ md: 4 }); property int cornerRadius: 4; property color hoverFill: "gray" }`)
   write("SmoothIcon.qml", "import QtQuick\nItem { property string source; property var metrics }")
   write("Model.js", read("Model.js"))
   write("TrashIcon.qml", read("TrashIcon.qml").replaceAll("import qs.Commons", 'import "mocks"'))

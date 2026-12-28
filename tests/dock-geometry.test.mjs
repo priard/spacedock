@@ -57,6 +57,7 @@ test("Qt Quick lays out the dock within the plan", t => {
   mock("qs.Commons", {
     Style: `QtObject {
       property real fontScale: 1
+      property var font: ({ family: "monospace" })
       property int cornerRadius: 8
       property int normalBorderWidth: 1
       property color normalBorderColor: "black"

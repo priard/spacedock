@@ -130,6 +130,7 @@ Rectangle {
         text: menu.label(row.modelData, row.value)
         elide: Text.ElideRight
         color: row.selected ? Commons.Color.menu.selectedText : Commons.Color.menu.text
+        font.family: Style.font.family
         font.pixelSize: Math.round(13 * Style.fontScale)
         font.bold: row.modelData.kind === "workspace"
       }

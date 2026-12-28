@@ -155,6 +155,7 @@ Item {
       anchors.centerIn: parent
       textFormat: Text.PlainText
       text: icon.trash.count > 99 ? "99+" : Commons.I18n.formatNumber(icon.trash.count)
+      font.family: Style.font.family
       font.pixelSize: Math.max(8, Math.round(parent.height * 0.64))
       color: icon.dock.iconPalette.badgeText || icon.dock.iconPalette.accent
     }

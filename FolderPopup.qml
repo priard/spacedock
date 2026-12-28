@@ -238,6 +238,7 @@ Item {
               text: pop.loading ? pop.dock.t("folder.loading")
                 : blade.more ? pop.dock.t("folder.openIn", pop.folder ? pop.folder.name : "") : blade.entry ? Model.fileLabel(blade.entry.name) : ""
               color: blade.more ? Commons.Color.accent : bladeMouse.containsMouse ? Commons.Color.menu.selectedText : pop.text
+              font.family: Style.font.family
               font.pixelSize: pop.fontSize
             }
           }
@@ -260,6 +261,7 @@ Item {
               visible: blade.more
               text: "↗"
               color: Commons.Color.accent
+              font.family: Style.font.family
               font.pixelSize: Math.round(pop.fanIcon * 0.5)
             }
           }
@@ -355,6 +357,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           text: "‹"
           color: backMouse.containsMouse ? Commons.Color.accent : pop.text
+          font.family: Style.font.family
           font.pixelSize: Math.round(pop.fontSize * 1.5)
           MouseArea {
             id: backMouse
@@ -380,6 +383,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: "›"
               color: pop.muted
+              font.family: Style.font.family
               font.pixelSize: pop.fontSize
             }
             Text {
@@ -389,6 +393,7 @@ Item {
               elide: Text.ElideMiddle
               text: Model.fileLabel(crumb.modelData)
               color: crumb.last ? pop.text : crumbMouse.containsMouse ? Commons.Color.accent : pop.muted
+              font.family: Style.font.family
               font.pixelSize: Math.round(pop.fontSize * 1.15)
               font.bold: crumb.last
               MouseArea {
@@ -407,6 +412,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           text: pop.total > 0 && !pop.partial ? String(pop.total) : ""
           color: pop.muted
+          font.family: Style.font.family
           font.pixelSize: pop.fontSize
         }
       }
@@ -419,6 +425,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: pop.dock.t("folder.openInFiles") + " ↗"
         color: Commons.Color.accent
+        font.family: Style.font.family
         font.pixelSize: pop.fontSize
         font.underline: openMouse.containsMouse
         MouseArea {
@@ -446,6 +453,7 @@ Item {
         : pop.listing.failed ? pop.dock.t("folder.failed")
         : pop.partial ? pop.dock.t("folder.partial") : pop.dock.t("folder.empty")
       color: pop.muted
+      font.family: Style.font.family
       font.pixelSize: pop.fontSize
     }
 
@@ -493,6 +501,7 @@ Item {
           elide: Text.ElideRight
           text: Model.fileLabel(cellBox.modelData.name)
           color: pop.text
+          font.family: Style.font.family
           font.pixelSize: card.cellFontSize
         }
         MouseArea {
@@ -555,6 +564,7 @@ Item {
           elide: Text.ElideMiddle
           text: Model.fileLabel(rowBox.modelData.name)
           color: rowMouse.containsMouse ? Commons.Color.menu.selectedText : pop.text
+          font.family: Style.font.family
           font.pixelSize: pop.fontSize
         }
         MouseArea {
@@ -604,6 +614,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         text: pop.partial ? pop.dock.t("folder.partial") : pop.dock.t("folder.showAll", pop.total)
         color: Commons.Color.accent
+        font.family: Style.font.family
         font.pixelSize: pop.fontSize
         font.underline: moreMouse.containsMouse
         MouseArea {

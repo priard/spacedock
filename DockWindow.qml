@@ -602,7 +602,7 @@ PanelWindow {
 
   // Measure labels independently of the size being solved for. Bold is the
   // wider case, so focusing a workspace never costs its neighbours a pixel.
-  FontMetrics { id: digits; font.pixelSize: 100; font.bold: true }
+  FontMetrics { id: digits; font.family: Style.font.family; font.pixelSize: 100; font.bold: true }
   readonly property var _digitCache: ({})
   function digitWidth(slot) {
     var k = digits.font.family + ":" + slot
@@ -1581,6 +1581,7 @@ PanelWindow {
           textFormat: Text.PlainText
           text: window.dock.t("drop.pinFolder")
           elide: Text.ElideRight
+          font.family: Style.font.family
           font.pixelSize: window.fit.font
           font.bold: true
           color: pinZone.selected ? Commons.Color.popups.background : Commons.Color.popups.text
@@ -1896,6 +1897,7 @@ PanelWindow {
           textFormat: Text.PlainText
           text: "»"
           rotation: window.vertical ? 90 : 0
+          font.family: Style.font.family
           font.pixelSize: Math.max(1, Math.min(window.fit.moreWidth, Math.round(window.iconSize * 0.9)))
           color: moreMouse.containsMouse || window.overflowOpen ? window.dock.ink.accent : window.dock.ink.text
         }
@@ -2020,6 +2022,7 @@ PanelWindow {
       width: Math.max(0, parent.width - Style.spacing.lg * 2)
       elide: Text.ElideRight
       color: Commons.Color.tooltip.text
+      font.family: Style.font.family
       font.pixelSize: Math.max(window.fit.font, Math.round(window.requestedSize * 0.34))
     }
   }

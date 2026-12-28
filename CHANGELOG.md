@@ -8,6 +8,11 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Changed
+
+- The dock and its menus use the font set in Omarchy. The welcome dialog is
+  wider to fit it.
+
 ### Fixed
 
 - Borders have the same thickness on every side at fractional display scales.
