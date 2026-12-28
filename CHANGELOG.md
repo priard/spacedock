@@ -12,6 +12,10 @@ All notable changes to Spacedock. The format follows
 
 - Brazilian Portuguese translation, used when Omarchy's language is `pt-BR`.
 
+### Fixed
+
+- Quick Look writes file sizes with the decimal separator of Omarchy's language.
+
 ## [0.17.0] - 2026-12-22
 
 <!-- cover: Pins follow their apps | Double-click to start apps | Window titles in menus -->

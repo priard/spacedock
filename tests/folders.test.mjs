@@ -536,6 +536,7 @@ function popupComponents(home) {
     Color: `property color accent: "blue"
       property var menu: ({background:"black", text:"white", border:"gray", selectedBackground:"gray", selectedText:"white"})
       property var popups: menu`,
+    I18n: "function formatNumber(value, decimals) { return Number(value).toFixed(decimals) }",
     Util: "function alpha(c, a) { return c }"
   })) writeFileSync(join(home, "Commons", type + ".qml"), "pragma Singleton\nimport QtQuick\nQtObject { " + body + " }")
 }
