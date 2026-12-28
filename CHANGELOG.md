@@ -10,12 +10,18 @@ All notable changes to Spacedock. The format follows
 
 ### Changed
 
-- The dock and its menus use the font set in Omarchy. The welcome dialog is
-  wider to fit it.
+- The dock, its menus and settings use the font set in Omarchy. The settings
+  and welcome dialogs are larger to fit it.
+- The settings are an ordinary window. Hyprland tiles or floats it and adds the
+  titlebar. Clicking elsewhere no longer closes it. Escape still does.
+- The settings follow the look of Omarchy's apps, with a header, outline icons
+  in the sidebar and thin dividers.
 
 ### Fixed
 
 - Borders have the same thickness on every side at fractional display scales.
+- The settings no longer cut off the left border of buttons at fractional
+  display scales.
 
 ## [0.17.0] - 2026-12-22
 

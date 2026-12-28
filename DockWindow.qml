@@ -1266,7 +1266,10 @@ PanelWindow {
       }) },
       { text: d.t("menu.autohideSmart"), checked: d.config.autohide === "smart",
         run: function() { d.setOption("autohide", d.config.autohide === "smart" ? "off" : "smart") } },
-      { text: d.t("menu.settings"), run: function() { d.settingsOpen = true } }])
+      { text: d.t("menu.settings"), run: function() {
+        if (d.settingsOpen) d.focusSettings()
+        else d.settingsOpen = true
+      } }])
     window.menuWs = 0
     window.menuAnchor = anchor
   }

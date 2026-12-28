@@ -1573,16 +1573,35 @@ Item {
     if (settings.loaded && !root.config.onboardingSeen) root.dismissOnboarding()
   }
 
+  // The settings are a window, so they may already be open elsewhere.
+  function settingsWindow() {
+    var title = root.t("menu.settings")
+    return root.windows.concat(root.minimizedWindows).find(function(w) {
+      return w.toplevel && w.toplevel.appId === "org.quickshell" && w.toplevel.title === title
+    }) || null
+  }
+  function focusSettings() {
+    var w = root.settingsWindow()
+    if (!w) return
+    if (w.minimized) root.restoreMinimized(w)
+    else root.focusWindow(w)
+  }
+
   IpcHandler {
     target: "spacedock"
     function apps(): void { appGrid.toggle() }
     function minimize(): void { root.minimizeActiveWindow() }
-    function settings(): void { root.settingsOpen = !root.settingsOpen }
+    function settings(): void {
+      var w = root.settingsOpen ? root.settingsWindow() : null
+      if (w && !w.focused) root.focusSettings()
+      else root.settingsOpen = !root.settingsOpen
+    }
     function settingsPage(page: string): void {
       if (page === "tailnet") page = "extras"
       root.settingsPage = page
       if (settingsLoader.item) settingsLoader.item.page = page
-      root.settingsOpen = true
+      if (root.settingsOpen) root.focusSettings()
+      else root.settingsOpen = true
     }
     // hooks/agent-hook: agent <session> <working|waiting|done|end> <pid,pid,...>
     function agent(session: string, state: string, pids: string): void { root.reportAgent(session, state, pids) }
