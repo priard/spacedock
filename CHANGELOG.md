@@ -8,6 +8,10 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Added
+
+- Brazilian Portuguese translation, used when Omarchy's language is `pt-BR`.
+
 ## [0.17.0] - 2026-12-22
 
 <!-- cover: Pins follow their apps | Double-click to start apps | Window titles in menus -->
