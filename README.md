@@ -7,7 +7,7 @@ Spacedock is a [Quickshell](https://quickshell.org/) plugin for
 workspace. Drag a workspace number to move its windows, pins and layout together.
 Keep everyday apps on the shelf and browse your folders without leaving the dock.
 
-[Install](#install) · [Remove](#remove) · [Dependencies](#dependencies) · [Screenshots](#screenshots) · [Features](#features) · [Configuration](#config) · [Changelog](CHANGELOG.md) · [@priard on X](https://x.com/priard)
+[Install](#install) · [Remove](#remove) · [Dependencies](#dependencies) · [Screenshots](#screenshots) · [Features](#features) · [Configuration](#config) · [Contributing](#contributing) · [Changelog](CHANGELOG.md) · [@priard on X](https://x.com/priard)
 
 ## Install
 
@@ -580,6 +580,20 @@ dies is dropped within 20 seconds.
 Copy `i18n/en.json` to `i18n/<code>.json` (the code Omarchy uses in
 `~/.config/omarchy/language`) and translate the values; keep `%1` holes.
 `node --test tests/` checks the keys.
+
+## Contributing
+
+Contributions, bug reports and suggestions are welcome. Fork the repository,
+create a dedicated branch per pull request from `new`, and open your pull
+request against `new` (`main` is kept for releases). See
+[CONTRIBUTING.md](CONTRIBUTING.md) for full details.
+
+## Contributors
+
+Thanks to everyone who has helped improve Spacedock:
+
+- [@nimph977](https://github.com/nimph977)
+- [@silvaivanilto](https://github.com/silvaivanilto)
 
 ## License
 

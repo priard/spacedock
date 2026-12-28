@@ -7,9 +7,20 @@ Omarchy dock plugin (Quickshell / QML), loaded live from
   commits, PRs. Talk to the user in Polish.
 - No AI attribution anywhere. One topic per commit, body explaining why.
 - Work on `new`, starting from the latest `main` for each release cycle.
-  Keep `main` for releases merged through pull requests.
-- Update CHANGELOG.md with every user-visible change. Bump `manifest.json`
-  on release and follow the release steps below.
+  Keep `main` for releases merged through pull requests. Community pull
+  requests should target `new` from a dedicated per-PR branch in the
+  contributor's fork (see `CONTRIBUTING.md`). If a community PR targets
+  `main`, retarget its base to `new` or merge it into `new` (preserving
+  contributor commits and attribution) rather than merging directly to `main`.
+- Keep typography and visuals unified with Omarchy: use `Style.font.family`
+  consistently across text and SVG labels (avoid introducing extra or mixed
+  font families), follow `Commons.Color` / `Style` tokens, and size borders
+  with `Model.stroke(..., pixelScale)` and `border.pixelAligned: false`.
+- Update CHANGELOG.md with every user-visible change. Credit every community
+  contributor — both PR authors and anyone who suggested a change or filed an
+  issue that led to it — by `@username` with a link to the PR or issue, and
+  keep their GitHub profile link in the Contributors list in `README.md`.
+  Bump `manifest.json` on release and follow the release steps below.
 - Tests: `node --test tests/`. Logic lives in `Model.js` (pure, tested); QML
   only wires it to Hyprland and draws.
 - Plugin QML is not hot-reloaded reliably: `omarchy restart shell`, then
@@ -29,7 +40,11 @@ tags or publishing anything.
 
 1. Review the changes since the previous release. Match the version in
    `manifest.json`, the dated `CHANGELOG.md` heading and the `vX.Y.Z` tag.
-   Run the tests from the repository root before committing and tagging.
+   Verify that every community contribution (pull requests, bug reports and
+   suggestions that shaped the release) has a thank-you with `@username` and
+   PR/issue links in `CHANGELOG.md`, and that each contributor is listed with
+   their GitHub profile link in `README.md`. Run the tests from the repository
+   root before committing and tagging.
 
    ```sh
    tag="v$(jq -r .version manifest.json)"
@@ -58,7 +73,7 @@ tags or publishing anything.
    reviews pass. Fetch the merged commit, run the tests on it and tag that
    exact commit on `main`. Push the tag and create the GitHub release with
    its English notes. Leave out the README screenshot and the cover comment.
-   Keep contributor credits and links.
+   Keep all contributor thank-yous, `@username` mentions and PR/issue links.
 
 4. **For major and minor releases only**, attach the cover from this checkout
    as soon as the release exists.
