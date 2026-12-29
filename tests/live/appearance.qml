@@ -87,9 +87,12 @@ ShellRoot {
         step++
       } else if (step === 2) {
         const panel = dock.children.find(i => i instanceof Loader && i.item instanceof Dock.SettingsPanel).item
-        const pl = Quickshell.env("TEST_LANGUAGE") === "pl"
-        const repo = find(panel.contentItem, i => i.text === (pl ? "Kod źródłowy ↗" : "Source code ↗"))
-        const profile = find(panel.contentItem, i => i.text === (pl ? "@priard na X ↗" : "@priard on X ↗"))
+        const [source, author] = ({
+          "pl": ["Kod źródłowy ↗", "@priard na X ↗"],
+          "pt-BR": ["Código-fonte ↗", "@priard no X ↗"]
+        })[Quickshell.env("TEST_LANGUAGE")] || ["Source code ↗", "@priard on X ↗"]
+        const repo = find(panel.contentItem, i => i.text === source)
+        const profile = find(panel.contentItem, i => i.text === author)
         check(repo && profile && repo.visible && profile.visible, "translated About links")
         check(repo.parent === profile.parent && repo.y === profile.y && repo.x + repo.width < profile.x,
           "side by side")

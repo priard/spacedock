@@ -57,6 +57,7 @@ test("Qt Quick lays out the dock within the plan", t => {
   mock("qs.Commons", {
     Style: `QtObject {
       property real fontScale: 1
+      property var font: ({ family: "monospace" })
       property int cornerRadius: 8
       property int normalBorderWidth: 1
       property color normalBorderColor: "black"
@@ -74,7 +75,7 @@ test("Qt Quick lays out the dock within the plan", t => {
       property var popups: menu
       property var tooltip: menu
     }`,
-    I18n: "QtObject { function formatNumber(n) { return String(n) } }",
+    I18n: "QtObject { function formatNumber(n, decimals) { return decimals === undefined ? String(n) : Number(n).toFixed(decimals) } }",
     Util: "QtObject { function alpha(c, a) { return Qt.alpha(c, a) } }"
   })
 

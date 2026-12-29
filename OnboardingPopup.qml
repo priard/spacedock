@@ -61,7 +61,7 @@ Item {
 
   readonly property real availW: Math.max(0, maxWidth - (vertical ? beakDepth : 0))
   readonly property real availH: Math.max(0, maxHeight - (vertical ? 0 : beakDepth))
-  readonly property int bubbleWidth: Math.max(0, Math.min(availW, Math.round(464 * Style.fontScale)))
+  readonly property int bubbleWidth: Math.max(0, Math.min(availW, Math.round(580 * Style.fontScale)))
   readonly property int innerWidth: Math.max(0, bubbleWidth - pad * 2)
   readonly property int chromeHeight: pad * 2 + headerRow.height + actionsBox.height + details.height + Style.spacing.md * 2 + Style.spacing.xs
   readonly property int bodyCap: Math.max(0, Math.floor(availH) - chromeHeight)
@@ -79,7 +79,8 @@ Item {
     height: card.bubbleHeight
     radius: Model.corner(Style.cornerRadius, 10)
     color: card.popupBg
-    border.width: card.bw
+    border.pixelAligned: false
+    border.width: Model.stroke(card.bw, card.dockWindow.pixelScale)
     border.color: Commons.Color.popups.border
     clip: true
 
@@ -101,6 +102,7 @@ Item {
         elide: Text.ElideRight
         text: dock.t(card.offerDisable ? "onboarding.welcomeTitle" : "onboarding.settingsTitle")
         color: card.textColor
+        font.family: Style.font.family
         font.pixelSize: Math.round(card.fontSize * 1.08)
         font.bold: true
       }
@@ -113,6 +115,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: "✕"
         color: closeMouse.containsMouse ? Commons.Color.accent : card.mutedColor
+        font.family: Style.font.family
         font.pixelSize: card.fontSize
         MouseArea {
           id: closeMouse
@@ -155,6 +158,7 @@ Item {
           return paragraphs.join("\n\n")
         }
         color: card.mutedColor
+        font.family: Style.font.family
         font.pixelSize: Math.round(card.fontSize * 0.94)
         lineHeight: 1.25
       }
@@ -182,6 +186,7 @@ Item {
       verticalAlignment: Text.AlignBottom
       textFormat: Text.PlainText
       text: dock.t(card.expanded ? "onboarding.less" : "onboarding.details")
+      font.family: Style.font.family
       font.pixelSize: card.fontSize
       font.underline: detailsMouse.containsMouse
       color: card.textColor
@@ -274,7 +279,8 @@ Item {
       rotation: 45
       antialiasing: true
       color: card.popupBg
-      border.width: card.bw
+      border.pixelAligned: false
+      border.width: Model.stroke(card.bw, card.dockWindow.pixelScale)
       border.color: Commons.Color.popups.border
       x: card.pos === "left" ? beakClip.width - width / 2
         : card.pos === "right" ? -width / 2
@@ -302,7 +308,8 @@ Item {
     height: Math.round(card.fontSize * 2.15)
     radius: Model.corner(Style.cornerRadius, 6)
     color: btn.fill
-    border.width: 1
+    border.pixelAligned: false
+    border.width: Model.stroke(1, card.dockWindow.pixelScale)
     border.color: btn.primary ? Commons.Color.accent
       : btnMouse.containsMouse ? Util.alpha(card.textColor, 0.3) : Util.alpha(card.textColor, 0.16)
     Text {
@@ -314,6 +321,7 @@ Item {
       elide: Text.ElideRight
       text: btn.label
       color: btn.ink
+      font.family: Style.font.family
       font.pixelSize: Math.round(card.fontSize * 0.95)
       font.bold: btn.primary
     }

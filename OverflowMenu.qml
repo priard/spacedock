@@ -56,7 +56,8 @@ Rectangle {
   height: Math.max(1, Math.min(maxHeight, entries.length * rowHeight + 2 * pad))
   radius: Model.corner(Style.cornerRadius, 8)
   color: Commons.Color.menu.background
-  border.width: Style.normalBorderWidth
+  border.pixelAligned: false
+  border.width: Model.stroke(Style.normalBorderWidth, menu.dockWindow.pixelScale)
   border.color: Commons.Color.menu.border
 
   function label(e, item) {
@@ -129,6 +130,7 @@ Rectangle {
         text: menu.label(row.modelData, row.value)
         elide: Text.ElideRight
         color: row.selected ? Commons.Color.menu.selectedText : Commons.Color.menu.text
+        font.family: Style.font.family
         font.pixelSize: Math.round(13 * Style.fontScale)
         font.bold: row.modelData.kind === "workspace"
       }

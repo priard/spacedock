@@ -66,6 +66,7 @@ Item {
     visible: badge.state === "waiting" || badge.state === "done" || counts
     text: counts ? (badge.count > 9 ? "9+" : String(badge.count)) : badge.state === "waiting" ? "!" : "✓"
     color: badge.tone
+    font.family: Style.font.family
     font.pixelSize: Math.round(badge.size * (counts && badge.count > 9 ? 0.45 : counts ? 0.58 : 0.7))
     font.bold: true
   }

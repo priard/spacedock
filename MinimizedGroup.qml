@@ -517,7 +517,8 @@ Item {
               anchors.fill: parent
               radius: cardMask.radius
               color: "transparent"
-              border.width: 1
+              border.pixelAligned: false
+              border.width: Model.stroke(1, group.dockWindow.pixelScale)
               border.color: Util.alpha(Commons.Color.foreground, 0.25)
             }
           }

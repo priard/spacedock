@@ -8,6 +8,48 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.18.0] - 2026-12-29
+
+<!-- cover: Floating settings window | Omarchy font and borders | Brazilian Portuguese -->
+
+Spacedock now follows Omarchy's font and app look across the dock, menus and
+settings, opens Settings as a centered floating Omarchy window, sharpens
+borders at fractional scales and adds Brazilian Portuguese.
+
+### Added
+
+- Brazilian Portuguese translation, used when Omarchy's language is `pt-BR`.
+  Thanks to [@silvaivanilto](https://github.com/silvaivanilto) for translating
+  Spacedock in [#4](https://github.com/priard/spacedock/pull/4).
+- **Settings → About** now lists community contributors with links to their
+  GitHub profiles.
+
+### Changed
+
+- The dock, its menus, previews and settings consistently use the font set in
+  Omarchy. The settings and welcome dialogs are larger to fit it. Thanks to
+  [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#5](https://github.com/priard/spacedock/pull/5).
+- The settings now open as a centered floating Omarchy window with its native
+  titlebar (and can still be tiled, moved or minimized), without adding a
+  Quickshell icon to the dock. Clicking elsewhere no longer closes it; Escape
+  still does. Thanks to [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#5](https://github.com/priard/spacedock/pull/5).
+- The settings follow the look of Omarchy's apps, with a header, outline icons
+  in the sidebar and thin dividers. Thanks to
+  [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#5](https://github.com/priard/spacedock/pull/5).
+
+### Fixed
+
+- Quick Look writes file sizes with the decimal separator of Omarchy's
+  language. Thanks to [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#4](https://github.com/priard/spacedock/pull/4).
+- Borders have the same thickness on every side at fractional display scales,
+  and the settings no longer cut off the left border of buttons. Thanks to
+  [@silvaivanilto](https://github.com/silvaivanilto) in
+  [#5](https://github.com/priard/spacedock/pull/5).
+
 ## [0.17.1] - 2026-12-28
 
 ### Changed

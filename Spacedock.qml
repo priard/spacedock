@@ -126,8 +126,13 @@ Item {
     }
     return out
   }
-  // Only normal workspaces contribute icons and window actions.
+  // Only normal workspaces contribute windows and window actions.
   readonly property var windows: root.mappedWindows.filter(function(w) { return w.ws >= 1 })
+  // Hide Spacedock's own settings window from dock sections so it never
+  // appears as a pinnable org.quickshell app while staying focusable and minimizable.
+  readonly property var appWindows: root.windows.filter(function(w) {
+    return !Model.isSettingsWindow(w, root.t("menu.settings"))
+  })
   // Windows minimized to special:minimized, shown in the dock's minimized tray.
   readonly property var minimizedWindows: root.mappedWindows.filter(function(w) { return w.minimized === true })
 
@@ -150,10 +155,10 @@ Item {
     onSnapshot: function(contents) { root.monitorBlocks = Model.parseMonitorBlocks(contents) }
   }
   function sectionsFor(block, monitorName, monitorWs) {
-    return Model.buildSections(root.shownPins, root.windows, monitorWs, root.config.defaultSpaces ? 5 : 0,
+    return Model.buildSections(root.shownPins, root.appWindows, monitorWs, root.config.defaultSpaces ? 5 : 0,
       { block: block, monitor: monitorName })
   }
-  readonly property var shelf: root.config.shelf ? Model.shelfItems(root.shownPins, root.windows) : []
+  readonly property var shelf: root.config.shelf ? Model.shelfItems(root.shownPins, root.appWindows) : []
 
   // ---- whole workspaces --------------------------------------------------
 
@@ -305,6 +310,8 @@ Item {
       } else if (event.name === "configreloaded") {
         root._lastBlurSig = ""
         root.applyBlur()
+        root._lastSettingsRule = ""
+        root.applySettingsRule()
         // Workspaces with no layout of their own follow Hyprland's.
         if (root.config.layoutIcons) layoutRead.restart()
       }
@@ -366,8 +373,18 @@ Item {
       + "_G.spacedock_blur_sig = \"" + sig + "\" end"])
   }
   Timer { id: blurDebounce; interval: 120; onTriggered: root.applyBlur() }
+  readonly property string settingsTitle: root.t("menu.settings")
+  property string _lastSettingsRule: ""
+  onSettingsTitleChanged: applySettingsRule()
+  function applySettingsRule() {
+    var lua = Model.settingsWindowRule(root.settingsTitle)
+    if (!lua || lua === root._lastSettingsRule) return
+    root._lastSettingsRule = lua
+    Quickshell.execDetached(["hyprctl", "eval", lua])
+  }
   Component.onCompleted: {
     if (settings.loaded) blurDebounce.restart()
+    applySettingsRule()
     backdropRead.restart()
   }
 
@@ -935,7 +952,7 @@ Item {
       accent: root.css(Commons.Color.accent),
       colors: c,
       radius: root.artRadius,
-      font: "monospace"
+      font: Style.font.family
     }
   }
   function svgSource(svg) {
@@ -1573,16 +1590,35 @@ Item {
     if (settings.loaded && !root.config.onboardingSeen) root.dismissOnboarding()
   }
 
+  // The settings are a window, so they may already be open elsewhere.
+  function settingsWindow() {
+    var title = root.t("menu.settings")
+    return root.windows.concat(root.minimizedWindows).find(function(w) {
+      return Model.isSettingsWindow(w, title)
+    }) || null
+  }
+  function focusSettings() {
+    var w = root.settingsWindow()
+    if (!w) return
+    if (w.minimized) root.restoreMinimized(w)
+    else root.focusWindow(w)
+  }
+
   IpcHandler {
     target: "spacedock"
     function apps(): void { appGrid.toggle() }
     function minimize(): void { root.minimizeActiveWindow() }
-    function settings(): void { root.settingsOpen = !root.settingsOpen }
+    function settings(): void {
+      var w = root.settingsOpen ? root.settingsWindow() : null
+      if (w && !w.focused) root.focusSettings()
+      else root.settingsOpen = !root.settingsOpen
+    }
     function settingsPage(page: string): void {
       if (page === "tailnet") page = "extras"
       root.settingsPage = page
       if (settingsLoader.item) settingsLoader.item.page = page
-      root.settingsOpen = true
+      if (root.settingsOpen) root.focusSettings()
+      else root.settingsOpen = true
     }
     // hooks/agent-hook: agent <session> <working|waiting|done|end> <pid,pid,...>
     function agent(session: string, state: string, pids: string): void { root.reportAgent(session, state, pids) }

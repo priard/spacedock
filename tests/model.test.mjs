@@ -1120,3 +1120,42 @@ test("pinnedCount counts pinned items without altering order or throwing on empt
   assert.equal(M.pinnedCount([]), 0)
   assert.equal(M.pinnedCount([{ pinned: true }, { pinned: false }, { pinned: true }]), 2)
 })
+
+test("borders cover whole device pixels at every scale", () => {
+  for (const scale of [1, 1.25, 1.333, 1.5, 1.6, 2, 3]) {
+    const device = M.stroke(1, scale) * scale
+    assert.ok(device >= 1 && Math.abs(device - Math.round(device)) < 1e-9, scale)
+  }
+  assert.equal(M.stroke(1, 1.25), 0.8)
+  assert.equal(M.stroke(0, 1.25), 0)
+  assert.equal(M.stroke(2, undefined), 2)
+})
+
+test("SVG labels escape font families and fall back cleanly", () => {
+  const pal = { background: "#000", foreground: "#fff", lighter: "#222", dark: "#111", muted: "#888", accent: "#0af", colors: {}, radius: 4, font: 'JetBrains "Mono" & <NF>' }
+  const badge = M.kindArt("text", "md", "", pal)
+  assert.match(badge, /font-family="JetBrains &quot;Mono&quot; &amp; &lt;NF&gt;"/)
+  const device = M.deviceArt("󰌽", { ...pal, glyphFont: 'Font"A' })
+  assert.match(device, /font-family="Font&quot;A"/)
+})
+
+test("isSettingsWindow matches only Spacedock's own Quickshell settings window", () => {
+  assert.equal(M.isSettingsWindow({ toplevel: { appId: "org.quickshell", title: "Spacedock settings" } }, "Spacedock settings"), true)
+  assert.equal(M.isSettingsWindow({ toplevel: { appId: "org.quickshell", title: "Omarchy shell – dev gallery" } }, "Spacedock settings"), false)
+  assert.equal(M.isSettingsWindow({ toplevel: { appId: "foot", title: "Spacedock settings" } }, "Spacedock settings"), false)
+  assert.equal(M.isSettingsWindow({ toplevel: { appId: "org.quickshell", title: "Spacedock settings" } }, ""), false)
+  assert.equal(M.isSettingsWindow(null, "Spacedock settings"), false)
+})
+
+test("settingsWindowRule builds a safe floating Hyprland rule for any translated title", () => {
+  const en = M.settingsWindowRule("Spacedock settings")
+  assert.match(en, /class = "\^org\\\\\.quickshell\$"/)
+  assert.match(en, /title = "\^Spacedock settings\$"/)
+  assert.match(en, /float = true, center = true/)
+  const pt = M.settingsWindowRule("Configurações do Spacedock")
+  assert.match(pt, /title = "\^Configurações do Spacedock\$"/)
+  const tricky = M.settingsWindowRule('Spacedock (v1.0) "test" \\ [a]')
+  assert.match(tricky, /title = "\^Spacedock \\\\\(v1\\\\\.0\\\\\) \\"test\\" \\\\\\\\ \\\\\[a\\\\\]\$"/)
+  assert.equal(M.settingsWindowRule(""), "")
+  assert.equal(M.settingsWindowRule("line1\nline2"), "")
+})

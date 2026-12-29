@@ -107,7 +107,8 @@ Item {
     anchors.fill: parent
     radius: Model.corner(Style.cornerRadius, 8)
     color: Style.hoverFill
-    border.width: 1
+    border.pixelAligned: false
+    border.width: Model.stroke(1, folderIcon.dockWindow.pixelScale)
     border.color: folderIcon.dock.ink.accent
     visible: folderIcon.dropOver
   }

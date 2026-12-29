@@ -602,7 +602,7 @@ PanelWindow {
 
   // Measure labels independently of the size being solved for. Bold is the
   // wider case, so focusing a workspace never costs its neighbours a pixel.
-  FontMetrics { id: digits; font.pixelSize: 100; font.bold: true }
+  FontMetrics { id: digits; font.family: Style.font.family; font.pixelSize: 100; font.bold: true }
   readonly property var _digitCache: ({})
   function digitWidth(slot) {
     var k = digits.font.family + ":" + slot
@@ -1266,7 +1266,10 @@ PanelWindow {
       }) },
       { text: d.t("menu.autohideSmart"), checked: d.config.autohide === "smart",
         run: function() { d.setOption("autohide", d.config.autohide === "smart" ? "off" : "smart") } },
-      { text: d.t("menu.settings"), run: function() { d.settingsOpen = true } }])
+      { text: d.t("menu.settings"), run: function() {
+        if (d.settingsOpen) d.focusSettings()
+        else d.settingsOpen = true
+      } }])
     window.menuWs = 0
     window.menuAnchor = anchor
   }
@@ -1474,7 +1477,8 @@ PanelWindow {
     height: window.vertical ? length : window.dockThickness
     radius: dock.radius
     color: window.dock.fill
-    border.width: dock.config.border ? Math.max(1, Style.normalBorderWidth) : 0
+    border.pixelAligned: false
+    border.width: Model.stroke(dock.config.border ? Math.max(1, Style.normalBorderWidth) : 0, window.pixelScale)
     border.color: {
       if (dock.borderColor !== undefined) return dock.borderColor
       var b = Model.dockBorder(body.color, dock.wallpaperTone !== undefined ? dock.wallpaperTone : body.color)
@@ -1570,7 +1574,8 @@ PanelWindow {
         radius: Model.corner(Style.cornerRadius, 8)
         color: pinZone.selected ? Commons.Color.accent : Commons.Color.popups.background
         border.color: Commons.Color.accent
-        border.width: 1
+        border.pixelAligned: false
+        border.width: Model.stroke(1, window.pixelScale)
         Text {
           id: pinLabel
           anchors.centerIn: parent
@@ -1579,6 +1584,7 @@ PanelWindow {
           textFormat: Text.PlainText
           text: window.dock.t("drop.pinFolder")
           elide: Text.ElideRight
+          font.family: Style.font.family
           font.pixelSize: window.fit.font
           font.bold: true
           color: pinZone.selected ? Commons.Color.popups.background : Commons.Color.popups.text
@@ -1679,7 +1685,8 @@ PanelWindow {
         height: window.vertical ? length : window.slotSize
         radius: Model.corner(Style.cornerRadius, 8)
         color: window.dropTarget === "shelf" ? Style.hoverFill : "transparent"
-        border.width: window.dropTarget === "shelf" ? 1 : 0
+        border.pixelAligned: false
+        border.width: Model.stroke(window.dropTarget === "shelf" ? 1 : 0, window.pixelScale)
         border.color: window.dock.ink.accent
 
         HoverHandler { id: shelfHover }
@@ -1883,6 +1890,7 @@ PanelWindow {
           textFormat: Text.PlainText
           text: "»"
           rotation: window.vertical ? 90 : 0
+          font.family: Style.font.family
           font.pixelSize: Math.max(1, Math.min(window.fit.moreWidth, Math.round(window.iconSize * 0.9)))
           color: moreMouse.containsMouse || window.overflowOpen ? window.dock.ink.accent : window.dock.ink.text
         }
@@ -1996,7 +2004,8 @@ PanelWindow {
     height: tipText.implicitHeight + Style.spacing.sm * 2
     radius: Model.corner(Style.cornerRadius, 6)
     color: Commons.Color.tooltip.background
-    border.width: Style.normalBorderWidth
+    border.pixelAligned: false
+    border.width: Model.stroke(Style.normalBorderWidth, window.pixelScale)
     border.color: Commons.Color.tooltip.border
     Text {
       id: tipText
@@ -2006,6 +2015,7 @@ PanelWindow {
       width: Math.max(0, parent.width - Style.spacing.lg * 2)
       elide: Text.ElideRight
       color: Commons.Color.tooltip.text
+      font.family: Style.font.family
       font.pixelSize: Math.max(window.fit.font, Math.round(window.requestedSize * 0.34))
     }
   }

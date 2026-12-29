@@ -1,167 +1,175 @@
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
-import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import "Model.js" as Model
 
-// Settings and About, a card in the middle of the focused screen. Opened from
+// Settings and About, opened as a centered floating Omarchy window (with its
+// native titlebar; Hyprland can still tile, move or resize it). Opened from
 // the menu button's right-click menu or `omarchy-shell spacedock settings`;
-// Escape or a click outside closes it. Every change is written at once.
-PanelWindow {
+// Escape closes it. Every change is written at once.
+FloatingWindow {
   id: panel
 
   required property var dock
   readonly property var config: dock.config
   readonly property bool hasBackground: Model.hasBackground(config)
   function t(key, a1, a2) { return panel.dock.t(key, a1, a2) }
-
-  // Opens on the screen in front at the moment it opens.
-  property var openedOn: null
-  screen: openedOn
-  visible: dock.settingsOpen && !!openedOn
-  function prepareOpen() {
-    if (!panel.dock.settingsOpen) return
-    panel.dock.refreshOmarchyDock()
-    var name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
-    var list = Quickshell.screens
-    panel.openedOn = list.find(function(s) { return s.name === name }) || list[0] || null
-  }
-  Component.onCompleted: prepareOpen()
-  Connections {
-    target: panel.dock
-    function onSettingsOpenChanged() { panel.prepareOpen() }
-  }
-
   function close() { panel.dock.settingsOpen = false }
 
-  color: "transparent"
-  WlrLayershell.namespace: "spacedock-settings"
-  WlrLayershell.layer: WlrLayer.Overlay
-  WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-  exclusionMode: ExclusionMode.Ignore
-  implicitWidth: card.width
-  implicitHeight: card.height
+  title: panel.t("menu.settings")
+  color: Commons.Color.popups.background
+  implicitWidth: Math.round(1040 * Style.fontScale)
+  implicitHeight: Math.round(700 * Style.fontScale)
+  minimumSize: Qt.size(Math.round(480 * Style.fontScale),
+    Math.max(Math.round(380 * Style.fontScale), header.height + navColumn.y + navColumn.implicitHeight + Style.spacing.md))
+  visible: dock.settingsOpen
+  // Closed by the compositor, from its titlebar or a shortcut.
+  onClosed: panel.close()
+  Component.onCompleted: panel.dock.refreshOmarchyDock()
 
-  HyprlandFocusGrab {
-    active: panel.visible
-    windows: [panel]
-    onCleared: panel.close()
-  }
-
-  readonly property int fontSize: Math.round(14 * Style.fontScale)
-  readonly property int pad: Style.spacing.huge
+  readonly property real pixelScale: panel.devicePixelRatio > 0 ? panel.devicePixelRatio : 1
+  // Sizes in whole device pixels, so every gap and control comes out alike.
+  function px(v) { return Math.round(v * panel.pixelScale) / panel.pixelScale }
+  function pxUp(v) { return Math.ceil(v * panel.pixelScale - 0.001) / panel.pixelScale }
+  readonly property real hairline: Model.stroke(1, panel.pixelScale)
+  readonly property int fontSize: Math.round(13 * Style.fontScale)
+  readonly property int pad: Style.spacing.xxl * 2
+  readonly property int groupGap: Style.spacing.lg * 2
   readonly property color text: Commons.Color.popups.text
   readonly property color muted: Util.alpha(Commons.Color.popups.text, 0.6)
 
   // The page shown on the right; the sidebar picks it.
   property string page: "appearance"
   readonly property var pages: ["appearance", "icons", "behavior", "workspaces", "shelf", "folders", "extras", "about"]
+  // Material Design outlines from the Nerd Font Omarchy ships, as in its apps.
+  readonly property var pageIcons: ({
+    appearance: 0xF0E0C, icons: 0xF0832, behavior: 0xF062E, workspaces: 0xF0A1D,
+    shelf: 0xF10A9, folders: 0xF0256, extras: 0xF0A66, about: 0xF02FD
+  })
+  // Community contributors shown on the About page (GitHub usernames).
+  readonly property var contributors: ["nimph977", "silvaivanilto"]
+  readonly property color line: Util.alpha(panel.text, 0.2)
 
   Rectangle {
     id: card
-    width: Math.round(820 * Style.fontScale)
-    height: Math.round(580 * Style.fontScale)
-    radius: Model.corner(Style.cornerRadius, 12)
+    anchors.fill: parent
     color: Commons.Color.popups.background
-    border.width: Style.normalBorderWidth
-    border.color: Commons.Color.popups.border
+    // A narrow tile keeps the sidebar's icons and drops its labels.
+    readonly property bool narrow: width < Math.round(720 * Style.fontScale)
     focus: true
     Keys.onEscapePressed: panel.close()
 
+    // ---- header
+    Item {
+      id: header
+      width: card.width
+      height: Math.round(panel.fontSize * 4)
+      Text {
+        textFormat: Text.PlainText
+        x: panel.pad
+        anchors.verticalCenter: parent.verticalCenter
+        // The sidebar names the page, unless it is down to its icons.
+        text: panel.t(card.narrow ? "settings.page." + panel.page : "settings.title")
+        color: panel.text
+        font.family: Style.font.family
+        font.pixelSize: panel.fontSize
+        font.bold: true
+      }
+      Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: panel.hairline
+        color: panel.line
+      }
+    }
+
     // ---- sidebar
-    Rectangle {
+    Item {
       id: sidebar
-      width: Math.round(200 * Style.fontScale)
-      height: parent.height
-      radius: card.radius
-      color: Util.alpha(panel.text, 0.04)
+      y: header.height
+      width: card.narrow ? panel.pad * 2 + Math.round(panel.fontSize * 1.5) : Math.round(220 * Style.fontScale)
+      height: card.height - y
+      clip: true
       Column {
-        x: Style.spacing.lg
-        y: panel.pad
-        width: sidebar.width - Style.spacing.lg * 2
-        spacing: Style.spacing.xs
-        Text {
-          textFormat: Text.PlainText
-          text: panel.t("settings.title")
-          color: panel.text
-          font.pixelSize: Math.round(panel.fontSize * 1.4)
-          font.bold: true
-          bottomPadding: Style.spacing.lg
-          leftPadding: Style.spacing.md
-        }
+        id: navColumn
+        x: Style.spacing.md
+        // Put the first label level with the first one of the page.
+        y: panel.pad - Math.round(panel.fontSize * 0.65)
+        width: sidebar.width - x * 2
         Repeater {
           model: panel.pages
           delegate: Rectangle {
+            id: nav
             required property string modelData
             readonly property bool current: panel.page === modelData
+            readonly property color ink: current ? Commons.Color.accent : panel.text
             width: parent.width
-            height: Math.round(panel.fontSize * 2.3)
+            height: Math.round(panel.fontSize * 2.6)
             radius: Model.corner(Style.cornerRadius, 6)
             color: current ? Style.selectedAccentFill : navMouse.containsMouse ? Style.hoverFill : "transparent"
             Text {
+              id: navIcon
               textFormat: Text.PlainText
               anchors.verticalCenter: parent.verticalCenter
-              x: Style.spacing.md
-              text: panel.t("settings.page." + modelData)
-              color: parent.current ? Commons.Color.accent : panel.text
+              x: panel.pad - Style.spacing.md
+              width: Math.round(panel.fontSize * 1.5)
+              horizontalAlignment: card.narrow ? Text.AlignHCenter : Text.AlignLeft
+              text: String.fromCodePoint(panel.pageIcons[nav.modelData])
+              color: nav.ink
+              font.family: Style.font.family
+              font.pixelSize: Math.round(panel.fontSize * 1.3)
+            }
+            Text {
+              textFormat: Text.PlainText
+              visible: !card.narrow
+              anchors.verticalCenter: parent.verticalCenter
+              x: navIcon.x + navIcon.width + Style.spacing.xl
+              width: Math.max(0, nav.width - x - Style.spacing.md)
+              elide: Text.ElideRight
+              text: panel.t("settings.page." + nav.modelData)
+              color: nav.ink
+              font.family: Style.font.family
               font.pixelSize: panel.fontSize
-              font.bold: parent.current
             }
             MouseArea {
               id: navMouse
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onClicked: { panel.page = modelData; scroller.contentY = 0 }
+              onClicked: { panel.page = nav.modelData; scroller.contentY = 0 }
             }
           }
         }
       }
-    }
-
-    Text {
-      textFormat: Text.PlainText
-      anchors.right: parent.right
-      anchors.top: parent.top
-      anchors.margins: panel.pad
-      z: 2
-      text: "✕"
-      color: closeMouse.containsMouse ? Commons.Color.accent : panel.muted
-      font.pixelSize: panel.fontSize * 1.2
-      MouseArea {
-        id: closeMouse
-        anchors.fill: parent
-        anchors.margins: -6
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: panel.close()
+      Rectangle {
+        anchors.right: parent.right
+        width: panel.hairline
+        height: parent.height
+        color: panel.line
       }
     }
 
     Flickable {
       id: scroller
-      x: sidebar.width + panel.pad
-      y: panel.pad
-      width: card.width - sidebar.width - panel.pad * 2
-      height: card.height - panel.pad * 2
-      contentHeight: column.implicitHeight
+      // At fractional scales a clip flush with the content cuts off the
+      // left border of the buttons. Leave it a little room.
+      readonly property int gutter: Style.spacing.xs
+      x: sidebar.width + panel.pad - gutter
+      y: sidebar.y
+      width: card.width - x - panel.pad
+      height: sidebar.height
+      contentHeight: column.implicitHeight + panel.pad * 2
       clip: true
       boundsBehavior: Flickable.StopAtBounds
 
       Column {
         id: column
-        width: scroller.width - Style.spacing.lg
-        spacing: Style.spacing.xxl
-
-        Text {
-          textFormat: Text.PlainText
-          text: panel.t("settings.page." + panel.page)
-          color: panel.text
-          font.pixelSize: Math.round(panel.fontSize * 1.4)
-          font.bold: true
-        }
+        x: scroller.gutter
+        y: panel.pad
+        // Keep switches near their labels in a window as wide as the screen.
+        width: Math.min(scroller.width - scroller.gutter, Math.round(860 * Style.fontScale))
+        spacing: panel.groupGap
 
         // ---- appearance
         Page {
@@ -319,6 +327,7 @@ PanelWindow {
                 textFormat: Text.PlainText
                 text: panel.t("settings.launcherShortcuts")
                 color: panel.text
+                font.family: Style.font.family
                 font.pixelSize: panel.fontSize
               }
               ActionLink {
@@ -422,7 +431,7 @@ PanelWindow {
               required property var modelData
               required property int index
               width: column.width
-              height: Math.round(panel.fontSize * 2)
+              height: panel.px(panel.fontSize * 2)
               Image {
                 id: folderIcon
                 anchors.verticalCenter: parent.verticalCenter
@@ -447,6 +456,7 @@ PanelWindow {
                   width: Math.min(implicitWidth, parent.width * 0.45)
                   elide: Text.ElideRight
                   color: panel.text
+                  font.family: Style.font.family
                   font.pixelSize: panel.fontSize
                 }
                 Text {
@@ -455,6 +465,7 @@ PanelWindow {
                   width: Math.max(0, parent.width - folderName.width - parent.spacing)
                   elide: Text.ElideMiddle
                   color: panel.muted
+                  font.family: Style.font.family
                   font.pixelSize: panel.fontSize
                 }
               }
@@ -492,6 +503,7 @@ PanelWindow {
               textFormat: Text.PlainText
               text: "Spacedock"
               color: panel.text
+              font.family: Style.font.family
               font.pixelSize: panel.fontSize
               font.bold: true
             }
@@ -499,6 +511,7 @@ PanelWindow {
               textFormat: Text.PlainText
               text: panel.t("settings.version", panel.dock.version)
               color: panel.muted
+              font.family: Style.font.family
               font.pixelSize: panel.fontSize
             }
           }
@@ -515,8 +528,36 @@ PanelWindow {
               url: "https://x.com/priard"
             }
           }
+          Separator {}
+          Column {
+            width: column.width
+            spacing: Style.spacing.sm
+            Hint { text: panel.t("settings.contributors") }
+            Flow {
+              width: column.width
+              spacing: Style.spacing.lg
+              Repeater {
+                model: panel.contributors
+                delegate: ActionLink {
+                  required property string modelData
+                  text: "@" + modelData
+                  onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/" + modelData])
+                }
+              }
+            }
+          }
         }
       }
+    }
+
+    Rectangle {
+      visible: scroller.contentHeight > scroller.height
+      width: Style.spacing.xs
+      radius: Style.cornerRadius > 0 ? width / 2 : 0
+      x: scroller.x + scroller.width + (panel.pad - width) / 2
+      y: scroller.y + scroller.height * scroller.visibleArea.yPosition
+      height: scroller.height * scroller.visibleArea.heightRatio
+      color: Util.alpha(panel.text, 0.3)
     }
   }
 
@@ -534,6 +575,7 @@ PanelWindow {
     signal clicked()
     textFormat: Text.PlainText
     color: Commons.Color.accent
+    font.family: Style.font.family
     font.pixelSize: panel.fontSize
     font.underline: linkMouse.containsMouse
     MouseArea {
@@ -550,13 +592,13 @@ PanelWindow {
     property string name
     visible: panel.page === name
     width: column.width
-    spacing: Style.spacing.xxl
+    spacing: panel.groupGap
   }
 
   component Separator: Rectangle {
     width: column.width
-    height: 1
-    color: Util.alpha(panel.text, 0.12)
+    height: panel.hairline
+    color: panel.line
   }
 
   component ExtraChoice: Row {
@@ -567,20 +609,21 @@ PanelWindow {
     property string prefix: "settings.option."
     signal picked(string value)
     width: column.width
-    spacing: Style.spacing.sm
+    spacing: Style.spacing.xxl
     Text {
       id: optionLabel
       textFormat: Text.PlainText
       text: choice.label
       width: Math.max(implicitWidth, Math.round(panel.fontSize * 7.5))
-      height: Math.round(panel.fontSize * 2)
+      height: panel.px(panel.fontSize * 2)
       verticalAlignment: Text.AlignVCenter
       color: panel.text
+      font.family: Style.font.family
       font.pixelSize: panel.fontSize
     }
     Flow {
       width: choice.width - optionLabel.width - choice.spacing
-      spacing: choice.spacing
+      spacing: panel.px(Style.spacing.md)
       Repeater {
         model: choice.options
         delegate: Button {
@@ -612,7 +655,7 @@ PanelWindow {
     spacing: Style.spacing.sm
     Row {
       spacing: Style.spacing.xxl
-      Text { textFormat: Text.PlainText; text: choice.label; color: panel.text; font.pixelSize: panel.fontSize }
+      Text { textFormat: Text.PlainText; text: choice.label; color: panel.text; font.family: Style.font.family; font.pixelSize: panel.fontSize }
       ActionLink {
         visible: choice.actionLabel !== ""
         text: choice.actionLabel
@@ -623,10 +666,10 @@ PanelWindow {
     Flow {
       id: choices
       width: parent.width
-      spacing: choice.equalWidths ? Style.spacing.md : Style.spacing.sm
+      spacing: panel.px(Style.spacing.md)
       topPadding: Style.spacing.xs
-      readonly property int cellWidth: choice.equalWidths
-        ? Math.ceil(children.reduce((widest, item) => Math.max(widest, item.implicitWidth), 0)) : 0
+      readonly property real cellWidth: choice.equalWidths
+        ? panel.pxUp(children.reduce((widest, item) => Math.max(widest, item.implicitWidth), 0)) : 0
       Repeater {
         model: choice.options
         delegate: Button {
@@ -658,12 +701,13 @@ PanelWindow {
     Item {
       width: parent.width
       height: sliderTitle.implicitHeight
-      Text { textFormat: Text.PlainText; id: sliderTitle; text: slider.label; color: panel.text; font.pixelSize: panel.fontSize }
+      Text { textFormat: Text.PlainText; id: sliderTitle; text: slider.label; color: panel.text; font.family: Style.font.family; font.pixelSize: panel.fontSize }
       Text {
         textFormat: Text.PlainText
         anchors.right: parent.right
         text: Math.round(slider.live) + slider.unit
         color: panel.muted
+        font.family: Style.font.family
         font.pixelSize: panel.fontSize
       }
     }
@@ -674,7 +718,7 @@ PanelWindow {
         id: track
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
-        height: 4
+        height: panel.px(4)
         radius: Style.cornerRadius > 0 ? 2 : 0
         color: Util.alpha(panel.text, 0.15)
         Rectangle {
@@ -685,13 +729,15 @@ PanelWindow {
         }
       }
       Rectangle {
-        width: Math.round(panel.fontSize * 1.1)
+        // Round in every theme, like the knob of Omarchy's own sliders.
+        width: Math.round(14 * Style.fontScale)
         height: width
-        radius: Style.cornerRadius > 0 ? width / 2 : 0
+        radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
         x: (parent.width - width) * (slider.live - slider.from) / (slider.to - slider.from)
         color: Commons.Color.accent
-        border.width: 2
+        border.pixelAligned: false
+        border.width: Model.stroke(2, panel.pixelScale)
         border.color: Commons.Color.popups.background
       }
       MouseArea {
@@ -719,6 +765,7 @@ PanelWindow {
     visible: text !== ""
     wrapMode: Text.WordWrap
     color: panel.muted
+    font.family: Style.font.family
     font.pixelSize: Math.round(panel.fontSize * 0.9)
   }
 
@@ -736,26 +783,41 @@ PanelWindow {
       id: texts
       width: parent.width - knobTrack.width - Style.spacing.xl
       spacing: Style.spacing.xxs
-      Text { textFormat: Text.PlainText; text: row.label; color: panel.text; font.pixelSize: panel.fontSize; font.bold: row.primary }
+      // A section's own switch heads it in spaced capitals, as in Omarchy's apps.
+      Text {
+        textFormat: Text.PlainText
+        text: row.label
+        color: !row.primary ? panel.text : row.checked ? Commons.Color.accent : panel.muted
+        font.family: Style.font.family
+        font.pixelSize: row.primary ? Math.round(panel.fontSize * 0.9) : panel.fontSize
+        font.capitalization: row.primary ? Font.AllUppercase : Font.MixedCase
+        font.letterSpacing: row.primary ? 1.5 : 0
+      }
       Hint { width: texts.width; text: row.hint }
     }
     Rectangle {
       id: knobTrack
+      // The look of Omarchy's ToggleSwitch: an outlined track, a filled knob.
+      readonly property real inset: panel.px(height * 0.14)
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      width: Math.round(panel.fontSize * 2.6)
-      height: Math.round(panel.fontSize * 1.4)
+      height: panel.px(20 * Style.fontScale)
+      width: panel.px(height * 1.9)
       radius: Style.cornerRadius > 0 ? height / 2 : 0
-      color: row.checked ? Commons.Color.accent : Util.alpha(panel.text, 0.2)
-      Behavior on color { ColorAnimation { duration: panel.dock.duration(150) } }
+      color: row.checked ? Style.selectedAccentFill : Util.alpha(panel.text, 0.04)
+      border.pixelAligned: false
+      border.width: Model.stroke(1, panel.pixelScale)
+      border.color: row.checked ? Commons.Color.accent : Util.alpha(panel.text, 0.4)
+      Behavior on color { ColorAnimation { duration: panel.dock.duration(120) } }
       Rectangle {
-        width: parent.height - 4
+        width: parent.height - parent.inset * 2
         height: width
         radius: Style.cornerRadius > 0 ? width / 2 : 0
-        y: 2
-        x: row.checked ? parent.width - width - 2 : 2
-        color: Commons.Color.popups.background
-        Behavior on x { NumberAnimation { duration: panel.dock.duration(150); easing.type: Easing.OutCubic } }
+        y: parent.inset
+        x: row.checked ? parent.width - width - parent.inset : parent.inset
+        color: row.checked ? Commons.Color.accent : panel.muted
+        Behavior on x { NumberAnimation { duration: panel.dock.duration(120); easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: panel.dock.duration(120) } }
       }
     }
     MouseArea {
@@ -775,10 +837,11 @@ PanelWindow {
     readonly property string current: input.text
     signal committed(string text)
     function clear() { input.text = "" }
-    height: Math.round(panel.fontSize * 2)
+    height: panel.px(panel.fontSize * 2)
     radius: Model.corner(Style.cornerRadius, 6)
     color: Util.alpha(panel.text, 0.06)
-    border.width: 1
+    border.pixelAligned: false
+    border.width: Model.stroke(1, panel.pixelScale)
     border.color: input.activeFocus ? Commons.Color.accent : Util.alpha(panel.text, 0.15)
     onValueChanged: if (!input.activeFocus) input.text = value
     Component.onCompleted: input.text = value
@@ -791,6 +854,7 @@ PanelWindow {
       clip: true
       color: panel.text
       selectionColor: Commons.Color.accent
+      font.family: Style.font.family
       font.pixelSize: panel.fontSize
       onAccepted: { field.committed(text); focus = false }
       onActiveFocusChanged: if (!activeFocus && text !== field.value) field.committed(text)
@@ -802,6 +866,7 @@ PanelWindow {
         visible: !input.text && !input.activeFocus
         text: field.placeholder
         color: panel.muted
+        font.family: Style.font.family
         font.pixelSize: panel.fontSize
       }
     }
@@ -813,11 +878,12 @@ PanelWindow {
     property bool selected: false
     property bool compact: false
     signal clicked()
-    implicitWidth: buttonText.implicitWidth + (compact ? Style.spacing.sm : Style.spacing.xl) * 2
-    height: Math.round(panel.fontSize * 2)
+    implicitWidth: panel.pxUp(buttonText.implicitWidth + (compact ? Style.spacing.lg : Style.spacing.xl) * 2)
+    height: panel.px(panel.fontSize * 2)
     radius: Model.corner(Style.cornerRadius, 6)
     color: button.selected ? Style.selectedAccentFill : buttonMouse.containsMouse ? Style.hoverFill : Util.alpha(panel.text, 0.06)
-    border.width: 1
+    border.pixelAligned: false
+    border.width: Model.stroke(1, panel.pixelScale)
     border.color: button.selected ? Commons.Color.accent : Util.alpha(panel.text, 0.15)
     Text {
       id: buttonText
@@ -825,6 +891,7 @@ PanelWindow {
       anchors.centerIn: parent
       text: button.label
       color: button.selected ? Commons.Color.accent : panel.text
+      font.family: Style.font.family
       font.pixelSize: button.compact ? Math.round(panel.fontSize * 0.9) : panel.fontSize
     }
     MouseArea {

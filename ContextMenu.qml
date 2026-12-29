@@ -167,6 +167,7 @@ Rectangle {
       anchors.centerIn: parent
       textFormat: Text.PlainText
       text: badge.showEmoji ? badge.icon.emoji : ""
+      font.family: Style.font.family
       font.pixelSize: Math.round(badge.size * 0.84)
     }
     Rectangle {
@@ -179,7 +180,7 @@ Rectangle {
         textFormat: Text.PlainText
         text: badge.showMonogram ? badge.icon.text : ""
         color: badge.tone
-        font.family: "monospace"
+        font.family: Style.font.family
         font.bold: true
         font.pixelSize: Math.max(7, Math.round(badge.size * (text.length === 1 ? 0.62 : 0.48)))
       }
@@ -221,7 +222,8 @@ Rectangle {
   height: Math.min(Math.max(0, room), menuColumn.implicitHeight + Style.spacing.sm * 2)
   radius: Model.corner(Style.cornerRadius, 8)
   color: Commons.Color.menu.background
-  border.width: Style.normalBorderWidth
+  border.pixelAligned: false
+  border.width: Model.stroke(Style.normalBorderWidth, menu.pixelScale)
   border.color: Commons.Color.menu.border
 
   Flickable {
@@ -333,6 +335,7 @@ Rectangle {
             textFormat: Text.PlainText
             text: "✓"
             color: row.selected ? Commons.Color.menu.selectedText : Commons.Color.accent
+            font.family: Style.font.family
             font.pixelSize: Math.round(menu.unit * 0.36)
           }
           Loader {
@@ -375,6 +378,7 @@ Rectangle {
               : row.selected ? Commons.Color.menu.selectedText
               : modelData.destructive ? Commons.Color.urgent
               : row.toggle ? Util.alpha(Commons.Color.menu.text, 0.85) : Commons.Color.menu.text
+            font.family: Style.font.family
             font.pixelSize: Math.round(menu.unit * (row.header ? 0.3 : row.toggle ? 0.34 : 0.36))
             font.bold: row.header || row.toggle
           }
@@ -414,6 +418,7 @@ Rectangle {
             text: row.metaText
             color: row.selected ? Util.alpha(Commons.Color.menu.selectedText, 0.75)
               : Util.alpha(Commons.Color.menu.text, 0.45)
+            font.family: Style.font.family
             font.pixelSize: Math.round(menu.unit * 0.3)
           }
           // An entry with a submenu opens it in the menu's place.
@@ -426,6 +431,7 @@ Rectangle {
             textFormat: Text.PlainText
             text: "›"
             color: rowLabel.color
+            font.family: Style.font.family
             font.pixelSize: rowLabel.font.pixelSize
           }
           MouseArea {

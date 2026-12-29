@@ -71,7 +71,8 @@ the saved preference. The offscreen Qt Quick tests also check smart hiding
 with dialogs and pointer reveal, hold and dismissal on every edge.
 
 The welcome layout fixture checks the expanded dialog and settings tip
-on all four edges at 1280 × 720 in English and Polish. It checks button
+on all four edges at 1280 × 720 in English, Polish and
+Brazilian Portuguese. It checks button
 alignment, scrolling and the launcher binding on a private clipboard.
 
 The services fixture starts the entry point with a temporary home, synthetic
@@ -84,7 +85,7 @@ other fields on disk. It needs `inotifywait` and Python GObject bindings.
 The appearance fixture switches between a transparent and a filled dock,
 checks the visible settings and verifies that a directory shortcut and
 extra compact spacing reach the temporary configuration file. It also checks
-the About links in English and Polish with a local stub for `xdg-open`.
+the About links in English, Polish and Brazilian Portuguese with a local stub for `xdg-open`.
 
 The grid fixture uses `swaymsg` on a private socket to disconnect one of
 two outputs. It drops an app from Omarchy's grid onto the remaining dock,

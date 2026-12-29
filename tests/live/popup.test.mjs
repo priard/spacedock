@@ -20,7 +20,7 @@ describe("live popups", { concurrency: 4 }, () => {
     "fresh", "locked", "later", "repair", "ignored", "save", "cli"])
     test("onboarding " + scenario, t => runShell(t, "onboarding.qml", "1280x720", "en", scenario))
 
-  for (const lang of ["en", "pl"])
+  for (const lang of ["en", "pl", "pt-BR"])
     for (const scenario of ["keep", "auto", "off", "disabled", "repair"])
       test(`welcome and behavior fit 720p in ${lang} with dock ${scenario}`,
         t => runShell(t, "welcome-layout.qml", "1280x720", lang, scenario))
@@ -41,7 +41,7 @@ describe("live popups", { concurrency: 4 }, () => {
   test("Omarchy's grid handles a removed screen, exact desktop ids and late edits",
     t => runShell(t, "grid.qml"))
 
-  for (const lang of ["en", "pl"])
+  for (const lang of ["en", "pl", "pt-BR"])
     test(`appearance controls, About links and folder pinning in ${lang}`,
       t => runShell(t, "appearance.qml", "1280x720", lang))
 })

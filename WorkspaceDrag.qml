@@ -102,7 +102,8 @@ Item {
     radius: Model.innerRadius(drag.dock.radius, drag.dockWindow.gap)
     color: Util.alpha(Commons.Color.accent, 0.08)
     border.color: Util.alpha(Commons.Color.accent, 0.4)
-    border.width: Style.normalBorderWidth
+    border.pixelAligned: false
+    border.width: Model.stroke(Style.normalBorderWidth, drag.dockWindow.pixelScale)
     opacity: drag.held && drag.valid ? 1 : 0
     visible: opacity > 0
     Behavior on start {

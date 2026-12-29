@@ -889,6 +889,9 @@ function svgAttrs(a) {
   for (var k in a) out += " " + k + "=\"" + a[k] + "\""
   return out
 }
+function svgEsc(value) {
+  return String(value || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
 function svgEl(tag, a) { return "<" + tag + svgAttrs(a) + "/>" }
 // A glyph `size` units across, centred on (cx, cy).
 function svgGlyph(name, cx, cy, size, color, stroke) {
@@ -909,7 +912,7 @@ function svgBadge(ext, x, bottom, pal, color, centred) {
   var fg = parseCss(pal.background)
   var ink = bg && fg ? toCss(readable(fg, bg, 4.5)) : pal.background
   return svgEl("rect", { x: left, y: bottom - h, width: w, height: h, fill: color })
-    + "<text x=\"" + (left + w / 2) + "\" y=\"" + (bottom - 3) + "\" text-anchor=\"middle\" font-family=\"" + pal.font
+    + "<text x=\"" + (left + w / 2) + "\" y=\"" + (bottom - 3) + "\" text-anchor=\"middle\" font-family=\"" + svgEsc(pal.font || "monospace")
     + "\" font-size=\"9\" font-weight=\"bold\" fill=\"" + ink + "\">" + text + "</text>"
 }
 function svgArt(body) {
@@ -2066,6 +2069,34 @@ function workspacePill(fill, wallpaper) {
   return c
 }
 
+// Spacedock's own settings window is a regular Quickshell toplevel. Identify
+// it by app id and translated title so the dock can focus or hide it cleanly.
+function isSettingsWindow(w, title) {
+  return !!(w && w.toplevel && w.toplevel.appId === "org.quickshell" && title && w.toplevel.title === title)
+}
+
+// Hyprland Lua rule that opens Spacedock's settings floating and centered
+// (picking up Omarchy's native floating titlebar and theme borders). Escapes
+// both RE2 regex syntax and Lua string delimiters.
+function settingsWindowRule(title) {
+  var t = String(title || "")
+  if (!t || /[\x00-\x1f\x7f]/.test(t)) return ""
+  var pattern = "^" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"
+  var lua = pattern.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+  return "if hl and hl.window_rule and _G.spacedock_settings_sig ~= \"" + lua + "\" then "
+    + "if _G.spacedock_settings_rule then _G.spacedock_settings_rule:set_enabled(false) end "
+    + "_G.spacedock_settings_rule = hl.window_rule({ match = { class = \"^org\\\\.quickshell$\", title = \"" + lua + "\" }, float = true, center = true }) "
+    + "_G.spacedock_settings_sig = \"" + lua + "\" end"
+}
+
+// A border width in whole device pixels. At scale 1.25 a border of 1 covers
+// 1.25 pixels, and each side rounds to one or two depending on where it falls.
+// Needs border.pixelAligned: false, or Qt rounds the width back.
+function stroke(width, scale) {
+  var s = typeof scale === "number" && isFinite(scale) && scale > 0 ? scale : 1
+  return width > 0 ? Math.max(1, Math.round(width * s)) / s : 0
+}
+
 // Snap a 1 px logical divider to an exact device-pixel column centred on its
 // slot so fractional scales never draw neighbouring dividers at uneven widths.
 function hairline(globalX, scale) {
@@ -2215,7 +2246,7 @@ function deviceArt(glyph, pal) {
   return svgArt(svgEl("rect", { x: 6.5, y: 0.5, width: 115, height: 70, rx: r, fill: pal.accent })
     + svgEl("rect", { x: 56, y: 70.5, width: 16, height: 13, fill: pal.accent, "fill-opacity": ".6" })
     + svgEl("rect", { x: 36.5, y: 83.5, width: 55, height: 8, rx: Math.min(r, 4), fill: pal.accent })
-    + "<text x=\"64\" y=\"55\" text-anchor=\"middle\" font-family=\"" + pal.glyphFont
+    + "<text x=\"64\" y=\"55\" text-anchor=\"middle\" font-family=\"" + svgEsc(pal.glyphFont || "monospace")
     + "\" font-size=\"56\" fill=\"" + pal.background + "\">" + glyph + "</text>")
 }
 
@@ -2224,7 +2255,7 @@ if (typeof module !== "undefined") module.exports = {
   trashCount: trashCount, trashArt: trashArt,
   driveArt: driveArt, parseDrives: parseDrives, DRIVE_ICON: DRIVE_ICON,
   deviceArt: deviceArt, TAILNET_FOLDS: TAILNET_FOLDS, tailnetFolded: tailnetFolded, parseTailnet: parseTailnet, currentPeer: currentPeer, osGlyph: osGlyph,
-  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, workspacePill: workspacePill, hairline: hairline,
+  contrast: contrast, over: over, readable: readable, parseCss: parseCss, fitPalette: fitPalette, fitSolidPalette: fitSolidPalette, dockIconPalette: dockIconPalette, blurIgnoreAlpha: blurIgnoreAlpha, dockBorder: dockBorder, dockDivider: dockDivider, workspacePill: workspacePill, hairline: hairline, stroke: stroke, isSettingsWindow: isSettingsWindow, settingsWindowRule: settingsWindowRule,
   omarchyDockModes: omarchyDockModes, OMARCHY_DOCK_CHOICES: OMARCHY_DOCK_CHOICES, omarchyDockMode: omarchyDockMode, omarchyDockBackgroundRestore: omarchyDockBackgroundRestore, omarchyPins: omarchyPins,
   parsePluginEnabled: parsePluginEnabled, hideDockOnSetup: hideDockOnSetup,
   omarchyDockState: omarchyDockState, omarchyDockPlan: omarchyDockPlan,
