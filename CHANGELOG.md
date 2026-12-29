@@ -8,6 +8,14 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.18.0] - 2026-12-29
+
+<!-- cover: Floating settings window | Omarchy font and borders | Brazilian Portuguese -->
+
+Spacedock now follows Omarchy's font and app look across the dock, menus and
+settings, opens Settings as a centered floating Omarchy window, sharpens
+borders at fractional scales and adds Brazilian Portuguese.
+
 ### Added
 
 - Brazilian Portuguese translation, used when Omarchy's language is `pt-BR`.
