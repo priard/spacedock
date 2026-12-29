@@ -47,6 +47,8 @@ FloatingWindow {
     appearance: 0xF0E0C, icons: 0xF0832, behavior: 0xF062E, workspaces: 0xF0A1D,
     shelf: 0xF10A9, folders: 0xF0256, extras: 0xF0A66, about: 0xF02FD
   })
+  // Community contributors shown on the About page (GitHub usernames).
+  readonly property var contributors: ["nimph977", "silvaivanilto"]
   readonly property color line: Util.alpha(panel.text, 0.2)
 
   Rectangle {
@@ -524,6 +526,24 @@ FloatingWindow {
             AboutLink {
               label: panel.t("settings.xProfile", "@priard")
               url: "https://x.com/priard"
+            }
+          }
+          Separator {}
+          Column {
+            width: column.width
+            spacing: Style.spacing.sm
+            Hint { text: panel.t("settings.contributors") }
+            Flow {
+              width: column.width
+              spacing: Style.spacing.lg
+              Repeater {
+                model: panel.contributors
+                delegate: ActionLink {
+                  required property string modelData
+                  text: "@" + modelData
+                  onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/" + modelData])
+                }
+              }
             }
           }
         }

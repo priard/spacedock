@@ -19,8 +19,9 @@ Omarchy dock plugin (Quickshell / QML), loaded live from
 - Update CHANGELOG.md with every user-visible change. Credit every community
   contributor — both PR authors and anyone who suggested a change or filed an
   issue that led to it — by `@username` with a link to the PR or issue, and
-  keep their GitHub profile link in the Contributors list in `README.md`.
-  Bump `manifest.json` on release and follow the release steps below.
+  keep them listed in `README.md` (with GitHub profile links) and on the About
+  page in `SettingsPanel.qml`. Bump `manifest.json` on release and follow the
+  release steps below.
 - Tests: `node --test tests/`. Logic lives in `Model.js` (pure, tested); QML
   only wires it to Hyprland and draws.
 - Plugin QML is not hot-reloaded reliably: `omarchy restart shell`, then
@@ -42,9 +43,10 @@ tags or publishing anything.
    `manifest.json`, the dated `CHANGELOG.md` heading and the `vX.Y.Z` tag.
    Verify that every community contribution (pull requests, bug reports and
    suggestions that shaped the release) has a thank-you with `@username` and
-   PR/issue links in `CHANGELOG.md`, and that each contributor is listed with
-   their GitHub profile link in `README.md`. Run the tests from the repository
-   root before committing and tagging.
+   PR/issue links in `CHANGELOG.md`, and that each contributor is listed in
+   `README.md` (with their GitHub profile link) and in `SettingsPanel.qml`'s
+   About contributors list. Run the tests from the repository root before
+   committing and tagging.
 
    ```sh
    tag="v$(jq -r .version manifest.json)"

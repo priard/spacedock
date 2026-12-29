@@ -65,4 +65,5 @@ changes, include a screenshot and note which display scale or theme you checked.
 Everyone who submits a merged pull request — or reports an issue or suggests a
 change that makes it into a release — is thanked by `@username` with a link to
 the PR or issue in `CHANGELOG.md` and the GitHub release notes, and listed in
-the **Contributors** section of `README.md`.
+the **Contributors** section of `README.md` and on the **About** page in
+Spacedock's settings.

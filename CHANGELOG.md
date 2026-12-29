@@ -13,6 +13,8 @@ All notable changes to Spacedock. The format follows
 - Brazilian Portuguese translation, used when Omarchy's language is `pt-BR`.
   Thanks to [@silvaivanilto](https://github.com/silvaivanilto) for translating
   Spacedock in [#4](https://github.com/priard/spacedock/pull/4).
+- **Settings → About** now lists community contributors with links to their
+  GitHub profiles.
 
 ### Changed
 
