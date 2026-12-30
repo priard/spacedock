@@ -290,6 +290,7 @@ FloatingWindow {
             hint: panel.t("settings.menuButtonHint")
             options: ["menu", "grid", "hidden"]
           }
+          SwitchRow { option: "dragFollow"; label: panel.t("settings.dragFollow"); hint: panel.t("settings.dragFollowHint") }
           ChoiceRow {
             option: "motion"
             equalWidths: true

@@ -209,9 +209,12 @@ Read about the [workspace model](docs/concept.md) and
   The first time Spacedock runs, before it has saved any settings, the
   shelf starts with the apps pinned to Omarchy's dock, in the same order.
 - **Drag** an app onto a section to pin it there. Its windows follow from
-  the original workspace once the pin is saved. Drag it onto the shelf to
-  pin it there or off the dock to unpin it. Right-click to pin, unpin,
-  minimize or close windows. The menu lists the app's windows by title, so
+  the original workspace once the pin is saved, and you stay where you are.
+  Hold **Ctrl** while dropping to go there with them. **Settings → Behavior →
+  Follow dragged apps** makes following the default, and **Ctrl** then stays
+  put. Drag it onto the shelf to pin it there or off the dock to unpin it.
+  Right-click to pin, unpin, minimize or close windows.
+  The menu lists the app's windows by title, so
   you can choose one to focus or minimize. The shelf and workspace pins list
   windows across workspaces with their numbers. An unpinned icon lists only
   the windows on its workspace.

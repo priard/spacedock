@@ -275,6 +275,8 @@ function normalizeConfig(raw) {
     // What starts an empty workspace's pinned apps from its number: "double"
     // (a single click only goes there) or "single".
     workspaceLaunch: choice(c.workspaceLaunch, ["double", "single"]),
+    // Dropping an app's windows on a workspace also goes there; Ctrl flips it.
+    dragFollow: c.dragFollow === true,
     // A section with one app folds too; off, that app shows full size.
     collapseSingle: c.collapseSingle === true,
     previews: c.previews !== false,

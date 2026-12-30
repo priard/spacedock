@@ -112,6 +112,8 @@
   "settings.option.smart": "Smart",
   "settings.option.always": "Always",
   "settings.option.reduced": "Reduced",
+  "settings.dragFollow": "Follow dragged apps",
+  "settings.dragFollowHint": "Dropping an app on another workspace takes you there with its windows. Hold Ctrl while dropping to do the opposite.",
   "settings.motion": "Animations",
   "settings.motionHint": "Theme follows Omarchy’s animation settings. Reduced halves the duration.",
   "folder.sortBy": "Sort by",

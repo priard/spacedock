@@ -863,7 +863,10 @@ PanelWindow {
     }
     window.cancelDrag()
     if (folder >= 0) { if (target === "") window.dock.removeFolder(folder) }
-    else if (target !== null) window.dock.drop(key, from, target)
+    else if (target !== null) {
+      window.dock.readCtrl()
+      window.dock.drop(key, from, target)
+    }
   }
 
   function cancelDrag() {

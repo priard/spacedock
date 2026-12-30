@@ -8,6 +8,14 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+### Added
+
+- Hold **Ctrl** while dropping an app on another workspace to go there with
+  its windows. **Settings → Behavior → Follow dragged apps** makes that the
+  default, and **Ctrl** then moves them without switching. It is off, so
+  dragging works as before. Thanks to [@dealenx](https://github.com/dealenx)
+  for the suggestion in [#8](https://github.com/priard/spacedock/issues/8).
+
 ## [0.18.0] - 2026-12-29
 
 <!-- cover: Floating settings window | Omarchy font and borders | Brazilian Portuguese -->

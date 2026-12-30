@@ -20,6 +20,8 @@ test("normalizeConfig keeps one pin per app, validates switches, folders and def
   assert.equal(c.shelfCollapse, true)
   assert.equal(M.normalizeConfig({ shelfCollapse: false }).shelfCollapse, false)
   assert.equal(c.collapseSingle, false)
+  assert.equal(c.dragFollow, false)
+  assert.equal(M.normalizeConfig({ dragFollow: true }).dragFollow, true)
   assert.equal(M.normalizeConfig({ collapseSingle: true }).collapseSingle, true)
   assert.equal(c.folders[0].path, "~/Downloads")
   assert.equal(c.agentStatus, true)

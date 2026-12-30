@@ -756,12 +756,21 @@ Item {
     root.focusWindow(w)
   }
 
-  function moveWindows(list, ws) {
+  // A drop may follow its windows: the focused one, else the last to move.
+  function moveWindows(list, ws, dropped) {
     if (!Model.isSpaceId(ws)) return
+    var lead = dropped ? list.find(function(w) { return w.focused }) || list[list.length - 1] : null
     list.forEach(function(w) {
+      var follow = w === lead ? "(spacedock_ctrl or false) ~= " + root.config.dragFollow : "false"
       if (/^0x[0-9a-f]+$/i.test(w.address))
-        Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + ws + "\", follow = false, window = \"address:" + w.address + "\" })")
+        Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + ws + "\", follow = " + follow + ", window = \"address:" + w.address + "\" })")
     })
+  }
+
+  // The dock never has keyboard focus, so Qt cannot see Ctrl. Hyprland notes
+  // it at release, as the windows only move once the pin is saved.
+  function readCtrl() {
+    Hyprland.dispatch("function() spacedock_ctrl = hl.is_key_down and (hl.is_key_down(\"Control_L\") or hl.is_key_down(\"Control_R\")) end")
   }
 
   // Keep uncommitted drops separate from dispatched moves still waiting
@@ -779,7 +788,7 @@ Item {
       pinTimeout.interval = Math.max(1, next.nextAt - now)
       pinTimeout.restart()
     } else pinTimeout.stop()
-    if (next.send.length) root.moveWindows(next.send, move.target)
+    if (next.send.length) root.moveWindows(next.send, move.target, true)
   }
 
   function rejectPinMoves() {

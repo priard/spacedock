@@ -219,6 +219,26 @@ test("two rapid drops keep only the final destination and independent apps", () 
   assert.match(commands[1], /workspace = "3".*address:0x1/)
 })
 
+test("a drop follows one window, by the option and Ctrl read at release", () => {
+  for (const dragFollow of [false, true]) {
+    for (const focused of [-1, 0]) {
+      const { root, commands, saves } = actions()
+      root.config.dragFollow = dragFollow
+      root.windows = [0, 1].map(i => ({ key: "app", ws: 1, address: "0x" + i, toplevel: {}, focused: i === focused }))
+      root.drop("app", 1, "2")
+      saves.shift()()
+      const follows = commands.map(c => c.match(/follow = (.*), window/)[1])
+      const lead = focused < 0 ? 1 : focused
+      assert.equal(follows[lead], "(spacedock_ctrl or false) ~= " + dragFollow)
+      assert.equal(follows[1 - lead], "false")
+      // Bringing a window here from the menu is not a drag.
+      commands.length = 0
+      root.bringWindow(root.windows[0], 3)
+      assert.match(commands[0], /follow = false/)
+    }
+  }
+})
+
 function windows() {
   return [1, 1, 2, 2, 3].map((ws, i) => ({ key: "app", ws, address: "0x" + (i + 1), toplevel: {} }))
 }
