@@ -8,6 +8,8 @@ All notable changes to Spacedock. The format follows
 
 <!-- For each community contribution, describe the change, thank the contributor by @username and link the PR. -->
 
+## [0.18.1] - 2027-01-01
+
 ### Added
 
 - Hold **Ctrl** while dropping an app on another workspace to go there with
