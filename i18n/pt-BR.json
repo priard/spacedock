@@ -112,6 +112,8 @@
   "settings.option.smart": "Inteligente",
   "settings.option.always": "Sempre",
   "settings.option.reduced": "Reduzido",
+  "settings.dragFollow": "Seguir aplicativos arrastados",
+  "settings.dragFollowHint": "Soltar um aplicativo em outra área de trabalho leva você até lá junto com as janelas dele. Segure Ctrl ao soltar para fazer o contrário.",
   "settings.motion": "Animações",
   "settings.motionHint": "Tema segue as configurações de animação do Omarchy. Reduzido corta a duração pela metade.",
   "folder.sortBy": "Ordenar por",

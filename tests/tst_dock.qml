@@ -84,7 +84,8 @@ Item {
     function probeDrop(key, paths, ws) {
       return { accepted: true, destroy: function() {}, submit: function() { lastAction = ws + "/" + key; return true } }
     }
-    function drop(key, ws, target) { lastAction = key + " from " + ws + " to " + target }
+    function readCtrl() { lastAction = "ctrl;" }
+    function drop(key, ws, target) { lastAction += key + " from " + ws + " to " + target }
     function pin(key, target, index) { lastAction = target + "/" + key + "/" + index }
     function copyInto(folder, paths) { lastAction = folder.dev + " " + folder.path + " " + folder.sequence }
     function openFolder(folder) { lastAction = folder.path }
@@ -724,6 +725,18 @@ Item {
       compare(w.targetItem(pos).dropKey, "2")
       w.endDrag(pos)
       compare(fake.lastAction, "")
+    }
+
+    function test_dropReadsCtrlFirst() {
+      fake.windows = [{ key:"v", ws:1 }]
+      fake.pins = {"2": ["j"]}
+      w.width = w.fit.width
+      checkGeometry()
+      var pos = centre(child(w, i => i instanceof AppIcon && i.key === "j"))
+      w.startDrag("v", 1, centre(child(w, i => i instanceof AppIcon && i.key === "v")))
+      w.moveDrag(pos)
+      w.endDrag(pos)
+      compare(fake.lastAction, "ctrl;v from 1 to 2")
     }
 
     function test_trashRelease_data() {

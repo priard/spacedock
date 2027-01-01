@@ -112,6 +112,8 @@
   "settings.option.smart": "Inteligentne",
   "settings.option.always": "Zawsze",
   "settings.option.reduced": "Zmniejszone",
+  "settings.dragFollow": "Podążaj za przeciąganą aplikacją",
+  "settings.dragFollowHint": "Upuszczenie aplikacji na innym pulpicie przenosi tam też Ciebie, razem z jej oknami. Przytrzymaj Ctrl przy upuszczaniu, aby zrobić odwrotnie.",
   "settings.motion": "Animacje",
   "settings.motionHint": "Motyw używa ustawień Omarchy. Zmniejszone animacje trwają o połowę krócej.",
   "folder.sortBy": "Sortuj według",
